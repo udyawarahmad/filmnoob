@@ -291,9 +291,10 @@ FilmNoob is young and honest about it.
   an encoder-sized project of its own.
 - **No audio output device** — mixdown and metering yes, monitoring no.
 - **No GPU path, no AAF/OTIO, one document at a time.**
-- **Speed is honest but modest:** a 1080p frame composites in roughly 0.2 s on
-  one core, so an export is slower than real time. The compositor is written
-  for clarity first.
+- **Speed is honest but modest:** a 1080p demo frame renders in roughly 0.15 s
+  on one core — most of it the procedural generator, not the compositor, which
+  has fast paths for untransformed and whole-pixel-offset layers. An export is
+  therefore slower than real time.
 
 The full list, with the reasoning, is in [ROADMAP.md](ROADMAP.md).
 

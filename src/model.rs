@@ -321,6 +321,15 @@ pub struct Crop {
     pub bottom: f32,
 }
 
+impl Crop {
+    pub fn is_identity(&self) -> bool {
+        self.left.abs() < 1e-4
+            && self.right.abs() < 1e-4
+            && self.top.abs() < 1e-4
+            && self.bottom.abs() < 1e-4
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Filters {
     pub exposure: f32,

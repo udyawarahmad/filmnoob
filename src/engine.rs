@@ -718,6 +718,10 @@ pub fn clip_layer(
     Some(img)
 }
 
+fn flip_x_early(clip: &Clip) -> bool {
+    clip.transform.flip_h || clip.transform.flip_v
+}
+
 pub fn composite(out: &mut Image, layer: &Image, clip: &Clip, t: f64) {
     let (w, h) = (out.w, out.h);
     let (ax, ay, ascale, aalpha) = clip.anim_offset(t);
@@ -729,8 +733,97 @@ pub fn composite(out: &mut Image, layer: &Image, clip: &Clip, t: f64) {
     if opacity <= 0.001 {
         return;
     }
+    // Fast path: no transform, no blend, full opacity, no crop and a layer that
+    // is the size of the frame. This is what a background clip is, and it is
+    // most of the pixels in most frames.
+    let untouched = x_pct.abs() < 1e-4
+        && y_pct.abs() < 1e-4
+        && (scale - 1.0).abs() < 1e-4
+        && rot.abs() < 1e-6
+        && !flip_x_early(clip)
+        && opacity >= 0.999
+        && clip.blend == crate::model::BlendMode::Normal
+        && clip.crop.is_identity()
+        && layer.w == w
+        && layer.h == h;
+    if untouched {
+        let src = &layer.rgba;
+        let dst = &mut out.rgba;
+        let opaque = src.chunks_exact(4).all(|p| p[3] == 255);
+        if opaque {
+            dst.copy_from_slice(src);
+            return;
+        }
+        // straight copy of the alpha blend, no resampling
+        for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+            let a = s[3] as u32;
+            if a == 0 {
+                continue;
+            }
+            if a == 255 {
+                d[0] = s[0];
+                d[1] = s[1];
+                d[2] = s[2];
+                d[3] = 255;
+                continue;
+            }
+            let inv = 255 - a;
+            d[0] = ((s[0] as u32 * a + d[0] as u32 * inv) / 255) as u8;
+            d[1] = ((s[1] as u32 * a + d[1] as u32 * inv) / 255) as u8;
+            d[2] = ((s[2] as u32 * a + d[2] as u32 * inv) / 255) as u8;
+            d[3] = 255;
+        }
+        return;
+    }
     let cx = w as f32 * 0.5 + x_pct / 100.0 * w as f32;
     let cy = h as f32 * 0.5 + y_pct / 100.0 * h as f32;
+    // Second fast path: moved but not scaled or turned, and the move is a whole
+    // number of pixels, so the resample degenerates to a copy at an offset.
+    if rot.abs() < 1e-6
+        && (scale - 1.0).abs() < 1e-4
+        && !flip_x_early(clip)
+        && (cx - w as f32 * 0.5).fract().abs() < 1e-3
+        && (cy - h as f32 * 0.5).fract().abs() < 1e-3
+        && clip.blend == crate::model::BlendMode::Normal
+    {
+        let ox = (cx - w as f32 * 0.5).round() as isize;
+        let oy = (cy - h as f32 * 0.5).round() as isize;
+        for y in 0..h {
+            let sy = y as isize - oy;
+            if sy < 0 || sy >= h as isize {
+                continue;
+            }
+            for x in 0..w {
+                let sx = x as isize - ox;
+                if sx < 0 || sx >= w as isize {
+                    continue;
+                }
+                let si = (sy as usize * w + sx as usize) * 4;
+                let a = layer.rgba[si + 3] as u32;
+                if a == 0 {
+                    continue;
+                }
+                let o = (y * w + x) * 4;
+                if a == 255 {
+                    out.rgba[o] = layer.rgba[si];
+                    out.rgba[o + 1] = layer.rgba[si + 1];
+                    out.rgba[o + 2] = layer.rgba[si + 2];
+                    out.rgba[o + 3] = 255;
+                    continue;
+                }
+                let a = (a as f32 / 255.0) * opacity;
+                if a <= 0.003 {
+                    continue;
+                }
+                for k in 0..3 {
+                    let dst = out.rgba[o + k] as f32;
+                    out.rgba[o + k] = clamp255(dst * (1.0 - a) + layer.rgba[si + k] as f32 * a);
+                }
+                out.rgba[o + 3] = 255;
+            }
+        }
+        return;
+    }
     let (sin, cos) = rot.sin_cos();
     let flip_x = if clip.transform.flip_h { -1.0 } else { 1.0 };
     let flip_y = if clip.transform.flip_v { -1.0 } else { 1.0 };
@@ -847,6 +940,8 @@ pub fn video_frame(video: &crate::model::VideoRef, src_time: f64) -> Option<Rc<I
 }
 
 pub fn render_frame(project: &Project, te: &mut TextEngine, t: f64, w: usize, h: usize) -> Image {
+    let prof = std::env::var("FILMNOOB_PROFILE").is_ok();
+    let t0 = std::time::Instant::now();
     let mut out = Image::new(w, h);
     for p in out.rgba.chunks_exact_mut(4) {
         p[0] = 0;
@@ -867,10 +962,25 @@ pub fn render_frame(project: &Project, te: &mut TextEngine, t: f64, w: usize, h:
                 apply_filters(&mut out, &clip.filters);
                 continue;
             }
-            if let Some(layer) = clip_layer(project, clip, te, t, w, h) {
+            let t1 = std::time::Instant::now();
+            let layer = clip_layer(project, clip, te, t, w, h);
+            let t2 = std::time::Instant::now();
+            if let Some(layer) = layer {
                 composite(&mut out, &layer, clip, t);
             }
+            if prof {
+                eprintln!(
+                    "  clip {} {:>28} layer {:>6.1}ms comp {:>6.1}ms",
+                    clip.id,
+                    clip.name.chars().take(28).collect::<String>(),
+                    (t2 - t1).as_secs_f64() * 1000.0,
+                    t2.elapsed().as_secs_f64() * 1000.0
+                );
+            }
         }
+    }
+    if prof {
+        eprintln!("  frame total {:.1}ms", t0.elapsed().as_secs_f64() * 1000.0);
     }
     out
 }
