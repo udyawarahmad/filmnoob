@@ -1023,6 +1023,25 @@ pub static COMMANDS: &[Command] = &[
         },
     },
     Command {
+        id: "audio.loudness",
+        group: "audio",
+        label: "Measure loudness",
+        summary: "BS.1770 momentary, short-term and integrated loudness at the playhead",
+        params: &[p!(opt "window", Float, "seconds of audio to measure, default 3")],
+        enabled: None,
+        run: |app, a| {
+            let win = a.opt_float("window").unwrap_or(3.0).clamp(0.1, 30.0);
+            let from = (app.playhead - win).max(0.0);
+            let to = app.playhead.max(from + 0.1);
+            let mix = crate::engine::mix_audio(&app.project, 48000, from, to);
+            let l = crate::engine::loudness(&mix, 48000);
+            Ok(format!(
+                "M {:.1} · S {:.1} · I {:.1} LUFS · peak {:.1} dBFS",
+                l.momentary, l.short_term, l.integrated, l.peak
+            ))
+        },
+    },
+    Command {
         id: "audio.mixdown",
         group: "audio",
         label: "Mix audio",
@@ -1245,11 +1264,11 @@ pub static COMMANDS: &[Command] = &[
         id: "ui.scopes",
         group: "ui",
         label: "Show scopes",
-        summary: "Toggles the waveform/parade/vectorscope column beside the monitor",
-        params: &[p!(opt "kind", Text, "waveform | parade | vectorscope")],
+        summary: "Toggles the scope column: waveform, parade, vectorscope or loudness",
+        params: &[p!(opt "kind", Text, "waveform | parade | vectorscope | loudness | off")],
         enabled: None,
         run: |app, a| {
-            match a.opt_text("kind").as_deref() {
+            match a.text_or_pos("kind", 0).as_deref() {
                 Some("waveform") => {
                     app.scope_kind = 0;
                     app.show_scopes = true;
@@ -1262,13 +1281,17 @@ pub static COMMANDS: &[Command] = &[
                     app.scope_kind = 2;
                     app.show_scopes = true;
                 }
+                Some("loudness") => {
+                    app.scope_kind = 3;
+                    app.show_scopes = true;
+                }
                 Some("off") | None => app.show_scopes = !app.show_scopes,
                 Some(other) => return Err(format!("unknown scope `{}`", other)),
             }
             Ok(format!(
                 "scopes {} · {}",
                 if app.show_scopes { "on" } else { "off" },
-                ["waveform", "parade", "vectorscope"][app.scope_kind.min(2)]
+                ["waveform", "parade", "vectorscope", "loudness"][app.scope_kind.min(3)]
             ))
         },
     },

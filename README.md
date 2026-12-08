@@ -11,7 +11,7 @@
   <img alt="Pure Rust" src="https://img.shields.io/badge/pure-Rust-8b5cf6?style=flat-square&logo=rust&logoColor=white">
   <img alt="Zero dependencies" src="https://img.shields.io/badge/dependencies-none-6a3fd6?style=flat-square">
   <img alt="License Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-8b5cf6?style=flat-square">
-  <img alt="Self test 15/15" src="https://img.shields.io/badge/selftest-15%2F15-35c48b?style=flat-square">
+  <img alt="Self test 16/16" src="https://img.shields.io/badge/selftest-15%2F15-35c48b?style=flat-square">
 </p>
 
 <p align=center>
@@ -95,7 +95,8 @@ selection. Timeline across the bottom.
 A luma waveform, an RGB parade and a YUV vectorscope, measured from the frame
 the monitor is showing and drawn beside it (`Alt+S`, or View ▸ Video Scopes).
 The vectorscope's targets sit at the real hue angles of the primaries, so a
-blue title track reads as a trace climbing toward cyan-blue.
+blue title track reads as a trace climbing toward cyan-blue. Cycle to the fourth
+scope for the loudness meters.
 
 ## Audio
 
@@ -166,7 +167,7 @@ self test (`io::avi::inspect`) and the `tools/avi_probe.py` oracle.
 
 Every user-facing action is a command with an id, typed parameters and an
 enabled state. The UI, the CLI and the control channel all dispatch the same
-table (64 commands today).
+table (65 commands today).
 
 ```console
 $ filmnoob --commands
@@ -196,7 +197,7 @@ cargo build --release
 ./target/release/filmnoob                      # native window (X11 / XWayland / XQuartz)
 ./target/release/filmnoob --serve 8080         # the same editor in a browser
 ./target/release/filmnoob --shot out.png 1600x950 export
-./target/release/filmnoob --selftest           # 15 checks, no display needed
+./target/release/filmnoob --selftest           # 16 checks, no display needed
 ```
 
 There are no build dependencies beyond a stable Rust toolchain. If no display
@@ -251,7 +252,7 @@ FilmNoob is young and honest about it.
 - **The delivery format is Motion JPEG in AVI.** It plays everywhere and is
   written here from the specification, but it is not small. H.264 export is the
   next big piece of work, not a configuration change.
-- **No audio output device** — mixdown yes, monitoring no.
+- **No audio output device** — mixdown and metering yes, monitoring no.
 - **No hardware decoding, no GPU path, no project interchange formats.**
 - **One document at a time.**
 

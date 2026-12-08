@@ -277,6 +277,8 @@ pub struct App {
     /// Scopes beside the monitor: off, waveform, parade, vectorscope.
     pub show_scopes: bool,
     pub scope_kind: usize,
+    /// Cached loudness readings, keyed by the playhead they were taken at.
+    pub loud_cache: Option<(f64, crate::engine::Loudness)>,
 }
 
 pub struct ActiveExport {
@@ -338,6 +340,7 @@ impl App {
             control: None,
             show_scopes: false,
             scope_kind: 0,
+            loud_cache: None,
         };
         app.timeline.snap = app.settings.snap;
         if demo {

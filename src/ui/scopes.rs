@@ -52,13 +52,13 @@ pub fn draw(app: &mut App, r: Rect, kind: usize) {
     let t = app.ui.theme.clone();
     app.ui.c.fill_rect(r, Color::hex(0x0E1013));
     app.ui.c.fill_rect(Rect::new(r.x, r.y, r.w, 24.0), t.panel_alt);
-    let title = ["Waveform", "RGB parade", "Vectorscope"][kind.min(2)];
+    let title = ["Waveform", "RGB parade", "Vectorscope", "Loudness"][kind.min(3)];
     app.ui.text_left_center(r.x + 10.0, r.y + 12.0, fs::TINY, t.text_dim, title);
     let dots = app
         .ui
         .chip(&format!("scope-{}", kind), Rect::new(r.right() - 78.0, r.y + 3.0, 70.0, 18.0), "cycle", false);
     if dots {
-        app.scope_kind = (app.scope_kind + 1) % 3;
+        app.scope_kind = (app.scope_kind + 1) % 4;
     }
     let body = Rect::new(r.x + 6.0, r.y + 28.0, r.w - 12.0, r.h - 34.0);
     if body.w < 40.0 || body.h < 40.0 {
@@ -69,11 +69,78 @@ pub fn draw(app: &mut App, r: Rect, kind: usize) {
         return;
     };
 
-    match kind.min(2) {
+    match kind.min(3) {
         0 => waveform(app, body, &s, &t),
         1 => parade(app, body, &s),
-        _ => vectorscope(app, body, &s, &t),
+        2 => vectorscope(app, body, &s, &t),
+        _ => meters(app, body, &t),
     }
+}
+
+/// BS.1770 loudness meters: momentary, short-term, integrated and peak.
+fn meters(app: &mut App, r: Rect, t: &crate::ui::theme::Theme) {
+    let needs = match app.loud_cache {
+        Some((at, _)) => (at - app.playhead).abs() > 0.2,
+        None => true,
+    };
+    if needs {
+        let to = app.playhead.max(0.5);
+        let from = (to - 3.0).max(0.0);
+        let mix = crate::engine::mix_audio(&app.project, 48000, from, to);
+        let l = crate::engine::loudness(&mix, 48000);
+        app.loud_cache = Some((app.playhead, l));
+    }
+    let Some((_, l)) = app.loud_cache else { return };
+
+    let rows = [
+        ("M", l.momentary, "LUFS"),
+        ("S", l.short_term, "LUFS"),
+        ("I", l.integrated, "LUFS"),
+    ];
+    let mut y = r.y + 6.0;
+    let bar_w = (r.w - 56.0).max(40.0);
+    for (label, value, _unit) in rows {
+        app.ui.text_left_center(r.x + 2.0, y + 7.0, fs::TINY, t.text_mute, label);
+        let track = Rect::new(r.x + 18.0, y, bar_w, 14.0);
+        app.ui.c.round_rect(track, 3.0, Color::hex(0x161A20));
+        // -40 LUFS at the left edge, 0 at the right
+        let frac = ((value + 40.0) / 40.0).clamp(0.0, 1.0);
+        let col = if value > -9.0 {
+            t.danger
+        } else if value > -16.0 {
+            t.warning
+        } else {
+            t.ok
+        };
+        if value > -70.0 {
+            app.ui
+                .c
+                .round_rect(Rect::new(track.x + 2.0, track.y + 2.0, (track.w - 4.0) * frac, track.h - 4.0), 2.0, col.fade(0.85));
+        }
+        // target line at -23 LUFS (EBU R128) and -14 (streaming)
+        for (mark, c) in [(-23.0f32, 0xE7EAF0u32), (-14.0, 0x66707E)] {
+            let x = track.x + track.w * ((mark + 40.0) / 40.0);
+            app.ui.c.fill_rect(Rect::new(x, track.y - 1.0, 1.0, track.h + 2.0), Color::hex(c).fade(0.5));
+        }
+        let txt = if value > -70.0 {
+            format!("{:.1}", value)
+        } else {
+            "—".to_string()
+        };
+        app.ui.text_left_center(track.right() + 6.0, y + 7.0, fs::TINY, t.text, &txt);
+        y += 22.0;
+    }
+    y += 6.0;
+    app.ui.text_left_center(r.x + 2.0, y, fs::TINY, t.text_mute, &format!("peak {:.1} dBFS", l.peak));
+    y += 16.0;
+    let clipped = l.peak > -0.1;
+    app.ui.text_left_center(
+        r.x + 2.0,
+        y,
+        fs::TINY,
+        if clipped { t.danger } else { t.text_mute },
+        if clipped { "clipping" } else { "target −23 · −14 LUFS" },
+    );
 }
 
 fn waveform(app: &mut App, r: Rect, s: &Samples, t: &crate::ui::theme::Theme) {

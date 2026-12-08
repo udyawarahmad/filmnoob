@@ -280,6 +280,20 @@ pub fn selftest() -> bool {
     let _ = std::fs::remove_file(&edl_a);
     let _ = std::fs::remove_file(&edl_b);
 
+    // ---- loudness (BS.1770)
+    let sr = 48000u32;
+    let mut tone = Vec::with_capacity(sr as usize * 4);
+    for i in 0..sr as usize * 2 {
+        let v = (i as f32 * 1000.0 / sr as f32 * std::f32::consts::TAU).sin() * 0.1;
+        tone.push(v);
+        tone.push(v);
+    }
+    let loud = crate::engine::loudness(&tone, sr);
+    check(
+        &format!("K-weighted loudness ({:.1} LUFS for a −20 dBFS sine)", loud.integrated),
+        (loud.integrated + 20.7).abs() < 0.8 && (loud.peak + 20.0).abs() < 0.3,
+    );
+
     // ---- command registry
     let cmds = crate::commands::COMMANDS.len();
     let cmd_ok = crate::commands::execute_line(&mut app, "playhead.seek at=2.0").is_ok()

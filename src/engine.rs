@@ -1136,3 +1136,150 @@ pub fn mix_audio(project: &Project, sr: u32, from: f64, to: f64) -> Vec<f32> {
     }
     out
 }
+
+// ---------------------------------------------------------------- loudness
+
+/// ITU-R BS.1770 / EBU R128 readings for a block of stereo audio.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Loudness {
+    /// 400 ms window ending at the end of the buffer
+    pub momentary: f32,
+    /// 3 s window
+    pub short_term: f32,
+    /// gated integrated loudness over the whole buffer
+    pub integrated: f32,
+    /// sample peak in dBFS
+    pub peak: f32,
+}
+
+const SILENCE: f32 = -70.0;
+
+/// Applies the two K-weighting stages of BS.1770 (48 kHz coefficients) to one
+/// channel in place.
+fn k_weight(x: &mut [f32]) {
+    // stage 1: high-shelf
+    const B1: [f32; 3] = [1.535_124_9, -2.691_696_2, 1.198_392_8];
+    const A1: [f32; 3] = [1.0, -1.690_659_3, 0.732_480_77];
+    let (mut x1, mut x2, mut y1, mut y2) = (0f32, 0f32, 0f32, 0f32);
+    for v in x.iter_mut() {
+        let out = B1[0] * *v + B1[1] * x1 + B1[2] * x2 - A1[1] * y1 - A1[2] * y2;
+        x2 = x1;
+        x1 = *v;
+        y2 = y1;
+        y1 = out;
+        *v = out;
+    }
+    // stage 2: high-pass
+    const B2: [f32; 3] = [1.0, -2.0, 1.0];
+    const A2: [f32; 3] = [1.0, -1.990_047_5, 0.990_072_25];
+    let (mut x1, mut x2, mut y1, mut y2) = (0f32, 0f32, 0f32, 0f32);
+    for v in x.iter_mut() {
+        let out = B2[0] * *v + B2[1] * x1 + B2[2] * x2 - A2[1] * y1 - A2[2] * y2;
+        x2 = x1;
+        x1 = *v;
+        y2 = y1;
+        y1 = out;
+        *v = out;
+    }
+}
+
+fn loudness_of(weighted: &[f32], sr: u32) -> f32 {
+    if weighted.is_empty() {
+        return SILENCE;
+    }
+    let mean_sq: f32 = weighted.iter().map(|v| v * v).sum::<f32>() / weighted.len() as f32;
+    if mean_sq <= 1e-12 {
+        return SILENCE;
+    }
+    let _ = sr;
+    // one channel of a stereo pair: the caller sums the channels
+    -0.691 + 10.0 * (mean_sq * 2.0).log10()
+}
+
+/// Momentary (400 ms), short-term (3 s) and gated integrated loudness plus
+/// sample peak, from interleaved stereo `f32` samples.
+pub fn loudness(samples: &[f32], sr: u32) -> Loudness {
+    let ch = 2usize;
+    let frames = samples.len() / ch;
+    if frames == 0 {
+        return Loudness { momentary: SILENCE, short_term: SILENCE, integrated: SILENCE, peak: SILENCE };
+    }
+    let mut left = Vec::with_capacity(frames);
+    let mut right = Vec::with_capacity(frames);
+    for f in 0..frames {
+        left.push(samples[f * ch]);
+        right.push(samples[f * ch + 1]);
+    }
+    let peak = left
+        .iter()
+        .chain(right.iter())
+        .fold(0f32, |m, v| m.max(v.abs()))
+        .max(1e-9);
+    k_weight(&mut left);
+    k_weight(&mut right);
+    let sum: Vec<f32> = (0..frames).map(|i| left[i] * left[i] + right[i] * right[i]).collect();
+
+    let window = |secs: f32| -> f32 {
+        let n = ((secs * sr as f32) as usize).min(frames);
+        if n == 0 {
+            return SILENCE;
+        }
+        let slice = &sum[frames - n..];
+        let mean = slice.iter().sum::<f32>() / n as f32;
+        if mean <= 1e-12 {
+            SILENCE
+        } else {
+            -0.691 + 10.0 * mean.log10()
+        }
+    };
+
+    // integrated: 400 ms blocks with 75 % overlap, absolute then relative gate
+    let block = (0.4 * sr as f32) as usize;
+    let hop = (block / 4).max(1);
+    let mut blocks: Vec<f32> = Vec::new();
+    if block > 0 && frames >= block {
+        let mut i = 0;
+        while i + block <= frames {
+            let mean = sum[i..i + block].iter().sum::<f32>() / block as f32;
+            if mean > 1e-12 {
+                blocks.push(-0.691 + 10.0 * mean.log10());
+            }
+            i += hop;
+        }
+    }
+    let integrated = if blocks.is_empty() {
+        SILENCE
+    } else {
+        // absolute gate
+        let gated: Vec<f32> = blocks.iter().copied().filter(|l| *l > -70.0).collect();
+        if gated.is_empty() {
+            SILENCE
+        } else {
+            let mean_energy = |v: &[f32]| {
+                let e: f32 = v.iter().map(|l| 10f32.powf((l + 0.691) / 10.0)).sum::<f32>() / v.len() as f32;
+                -0.691 + 10.0 * e.log10()
+            };
+            let relative = mean_energy(&gated) - 10.0;
+            let kept: Vec<f32> = gated.iter().copied().filter(|l| *l > relative).collect();
+            if kept.is_empty() {
+                mean_energy(&gated)
+            } else {
+                mean_energy(&kept)
+            }
+        }
+    };
+
+    Loudness {
+        momentary: window(0.4),
+        short_term: window(3.0),
+        integrated,
+        peak: 20.0 * peak.log10(),
+    }
+}
+
+/// A K-weighted reading of one channel buffer — exposed for tests.
+pub fn channel_loudness(mono: &[f32], sr: u32) -> f32 {
+    let mut v = mono.to_vec();
+    k_weight(&mut v);
+    loudness_of(&v, sr)
+}

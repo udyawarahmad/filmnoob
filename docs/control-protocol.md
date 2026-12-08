@@ -90,7 +90,7 @@ Closes the application after the reply is sent.
 | clip | `clip.set`, `clip.get`, `clip.setBlend`, `clip.rotate`, `clip.mirror`, `clip.reverse`, `clip.reset`, `keyframe.add`, `keyframe.remove` |
 | colour | `colour.preset`, `colour.looks` |
 | text | `text.add`, `text.set`, `text.style` |
-| audio | `audio.mute`, `audio.mixdown` |
+| audio | `audio.mute`, `audio.mixdown`, `audio.loudness` |
 | asset | `asset.list`, `asset.import`, `asset.scan`, `asset.applyEffect` |
 | export | `export.settings`, `export.start`, `export.cancel`, `export.wait` |
 | ui | `ui.workspace`, `ui.scopes`, `ui.zoom`, `ui.dialog`, `ui.screenshot` |

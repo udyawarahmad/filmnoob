@@ -15,6 +15,7 @@ _Last reviewed 2026-12-08._
 | Program monitor (transform handles, quality, safe margins, dual preview) | works |
 | Colour (looks, HSL-ish controls, before/after) | works |
 | Scopes (waveform, parade, vectorscope) | works |
+| Loudness (BS.1770 momentary/short-term/integrated, peak) | works |
 | Titles and captions (styled text, caption track, auto-caption) | works |
 | Audio (gain, pan, fades, EQ, ducking, synthesized demo score) | works, no device output |
 | Export (MJPEG AVI + PNG sequence + WAV) | works |
@@ -38,8 +39,8 @@ _Last reviewed 2026-12-08._
    the template.
 4. **Histogram and RGB levels** in the scope column, and a second scope beside
    the first.
-5. **Loudness.** ITU-R BS.1770 momentary/short-term/integrated readings from the
-   mix, shown as meters during playback.
+5. **Meters while playing.** The loudness numbers are correct; they should
+   scroll as a history rather than show one window at the playhead.
 6. **Render cache.** Cache rendered segments by content hash so an edit only
    invalidates what it touches.
 7. **Interoperability of the project file.** Schema version plus migrations, so
