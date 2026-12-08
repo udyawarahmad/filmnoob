@@ -6,7 +6,11 @@ use crate::ui::theme::font as fs;
 
 pub fn draw(app: &mut App) {
     app.ui.st.modal_block = None;
-    let modal = app.show_shortcuts || app.show_settings || app.export.open || app.browser.import_open;
+    let modal = app.show_shortcuts
+        || app.show_settings
+        || app.export.open
+        || app.browser.import_open
+        || app.recover.is_some();
     if modal {
         // block interaction with the workspace behind dialogs
         app.ui.st.modal_block = Some(Rect::new(-1.0, -1.0, 0.0, 0.0));
@@ -18,6 +22,9 @@ pub fn draw(app: &mut App) {
     }
     if app.show_settings {
         settings_dialog(app);
+    }
+    if app.recover.is_some() {
+        recovery_dialog(app);
     }
     // status bar hint
     draw_status(app);
@@ -291,6 +298,46 @@ fn shortcuts_dialog(app: &mut App) {
     if app.ui.input.pressed(crate::ui::KeyCode::Escape) || app.ui.input.pressed(crate::ui::KeyCode::Char('?')) {
         app.show_shortcuts = false;
     }
+}
+
+/// Shown on launch when an autosave is newer than the saved project.
+fn recovery_dialog(app: &mut App) {
+    let w = 520.0;
+    let h = 220.0;
+    let r = modal_frame(app, w, h);
+    let t = app.ui.theme.clone();
+    let label = app.recover.as_ref().map(|r| r.label.clone()).unwrap_or_default();
+    let saved = app
+        .recover
+        .as_ref()
+        .and_then(|r| r.saved_project.as_ref().map(|p| p.to_string_lossy().to_string()));
+    app.ui.bold_left_center(r.x + 22.0, r.y + 28.0, fs::H1, t.text, "Recover unsaved work?");
+    app.ui.text_left_center(
+        r.x + 22.0,
+        r.y + 54.0,
+        fs::SMALL,
+        t.text_dim,
+        "The editor found changes that were never saved to a project file.",
+    );
+    app.ui.text_left_center(r.x + 22.0, r.y + 76.0, fs::TINY, t.text_mute, &label);
+    if let Some(path) = &saved {
+        app.ui.text_left_center(r.x + 22.0, r.y + 94.0, fs::TINY, t.text_mute, &format!("Saved project: {}", path));
+    }
+    let keep = Rect::new(r.x + 22.0, r.bottom() - 58.0, 190.0, 36.0);
+    let discard = Rect::new(keep.right() + 12.0, keep.y, 190.0, 36.0);
+    if app.ui.button("rec-keep", keep, "Keep unsaved work", 1, true) {
+        app.recover_keep();
+    }
+    if app.ui.button("rec-discard", discard, "Discard and reload", 0, true) {
+        app.recover_discard();
+    }
+    app.ui.text_left_center(
+        r.x + 22.0,
+        r.bottom() - 78.0,
+        fs::TINY,
+        t.text_mute,
+        "Keeping it does not save it — press Ctrl+S when you are happy.",
+    );
 }
 
 fn settings_dialog(app: &mut App) {

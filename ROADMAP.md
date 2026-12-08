@@ -16,6 +16,7 @@ _Last reviewed 2026-12-08._
 | Colour (looks, HSL-ish controls, before/after) | works |
 | Scopes (waveform, parade, vectorscope) | works |
 | Loudness (BS.1770 momentary/short-term/integrated, peak) | works |
+| Autosave + launch-time recovery dialog | works |
 | Titles and captions (styled text, caption track, auto-caption) | works |
 | Audio (gain, pan, fades, EQ, ducking, synthesized demo score) | works, no device output |
 | Export (MJPEG AVI + PNG sequence + WAV) | works |

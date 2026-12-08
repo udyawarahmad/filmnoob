@@ -279,6 +279,17 @@ pub struct App {
     pub scope_kind: usize,
     /// Cached loudness readings, keyed by the playhead they were taken at.
     pub loud_cache: Option<(f64, crate::engine::Loudness)>,
+    /// Seconds since the last autosave write.
+    pub autosave_clock: f64,
+    /// An autosave found on launch that is newer than the saved project.
+    pub recover: Option<Recovery>,
+}
+
+/// Unsaved work found on launch.
+pub struct Recovery {
+    pub path: PathBuf,
+    pub saved_project: Option<PathBuf>,
+    pub label: String,
 }
 
 pub struct ActiveExport {
@@ -341,8 +352,11 @@ impl App {
             show_scopes: false,
             scope_kind: 0,
             loud_cache: None,
+            autosave_clock: 0.0,
+            recover: None,
         };
         app.timeline.snap = app.settings.snap;
+        app.check_recovery();
         if demo {
             // land on a frame with content in it rather than an empty head
             app.playhead = 3.2;
@@ -444,6 +458,7 @@ impl App {
     }
 
     pub fn tick_time(&mut self, dt: f64) {
+        self.autosave_tick(dt);
         if self.playing {
             let dur = self.project.duration();
             self.playhead += dt;
@@ -1226,6 +1241,100 @@ impl App {
                 self.export.progress =
                     (seq.next_frame as f32 / seq.total_frames.max(1) as f32).clamp(0.0, 1.0);
                 self.export_sequence = Some(seq);
+            }
+        }
+    }
+
+    // ---------------------------------------------------- autosave / recovery
+
+    fn autosave_path() -> PathBuf {
+        crate::io::settings::config_dir().join("autosave.json")
+    }
+
+    /// Where the autosave slot lives (used by the tests and the docs).
+    pub fn autosave_path_public() -> PathBuf {
+        Self::autosave_path()
+    }
+
+    /// Writes the working document to the autosave slot. Cheap enough to run
+    /// every few seconds on a project of any size we support.
+    pub fn write_autosave(&mut self) -> bool {
+        let j = project_to_json(&self.project);
+        crate::io::json::write(&Self::autosave_path(), &j).is_ok()
+    }
+
+    /// Called once per tick. Writes at most every 20 seconds, and only when the
+    /// document has unsaved changes.
+    pub fn autosave_tick(&mut self, dt: f64) {
+        if !self.settings.autosave || self.settings.quiet {
+            return;
+        }
+        self.autosave_clock += dt;
+        if self.autosave_clock < 20.0 {
+            return;
+        }
+        self.autosave_clock = 0.0;
+        if self.dirty {
+            self.write_autosave();
+        }
+    }
+
+    /// Looks for an autosave newer than the project file. Called on launch.
+    pub fn check_recovery(&mut self) {
+        if self.settings.quiet {
+            return;
+        }
+        let auto = Self::autosave_path();
+        let saved = self.project_file();
+        let auto_time = std::fs::metadata(&auto).and_then(|m| m.modified()).ok();
+        let saved_time = std::fs::metadata(&saved).and_then(|m| m.modified()).ok();
+        let fresh = match (auto_time, saved_time) {
+            (Some(a), Some(b)) => a > b,
+            (Some(_), None) => true,
+            _ => false,
+        };
+        if !fresh {
+            return;
+        }
+        if let Some(recovered) = crate::io::json::read(&auto).and_then(|j| project_from_json(&j)) {
+            self.project = recovered;
+            self.history = History::default();
+            self.selected = None;
+            self.invalidate_preview();
+            self.recover = Some(Recovery {
+                path: auto,
+                saved_project: saved_time.map(|_| saved),
+                label: format!(
+                    "Unsaved changes were found in {}",
+                    crate::io::settings::config_dir().display()
+                ),
+            });
+        }
+    }
+
+    /// Keeps the recovered document (it is already loaded) and deletes the slot.
+    pub fn recover_keep(&mut self) {
+        if let Some(r) = self.recover.take() {
+            let _ = std::fs::remove_file(&r.path);
+            self.dirty = true;
+            self.push_undo();
+            self.toast("Recovered unsaved work · save it with Ctrl+S");
+        }
+    }
+
+    /// Throws the recovered document away and reloads the saved project.
+    pub fn recover_discard(&mut self) {
+        if let Some(r) = self.recover.take() {
+            let saved = r.saved_project.clone();
+            let _ = std::fs::remove_file(&r.path);
+            if let Some(path) = saved {
+                self.load_project_from(&path);
+                self.toast("Recovered work discarded · loaded the saved project");
+            } else {
+                self.project = demo_project();
+                self.history = History::default();
+                self.invalidate_preview();
+                self.toast("Recovered work discarded · back to the demo project");
             }
         }
     }
@@ -2510,6 +2619,13 @@ impl App {
             "rotate" => self.rotate_clip(),
             "mirror" => self.mirror_clip(),
             "fit-preview" => self.preview.fit = true,
+            "autosave-now" => {
+                if self.write_autosave() {
+                    self.toast("Autosave written");
+                }
+            }
+            "recover-keep" => self.recover_keep(),
+            "recover-discard" => self.recover_discard(),
             "edl-save" => {
                 self.export_edl();
             }

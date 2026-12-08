@@ -84,8 +84,16 @@ impl Args {
     }
 
     /// A named parameter, falling back to the n-th bare word.
+    /// A text parameter, falling back to the bare words from index `i` on —
+    /// so `clip.effect Film Grain` reads as one name, not two.
     pub fn text_or_pos(&self, k: &str, i: usize) -> Option<String> {
-        self.opt_text(k).or_else(|| self.pos.get(i).cloned())
+        self.opt_text(k).or_else(|| {
+            if i >= self.pos.len() {
+                None
+            } else {
+                Some(self.pos[i..].join(" "))
+            }
+        })
     }
 
     /// A numeric parameter, falling back to the n-th bare word.
@@ -367,6 +375,46 @@ pub static COMMANDS: &[Command] = &[
         },
     },
     Command {
+        id: "project.autosave",
+        group: "project",
+        label: "Write autosave",
+        summary: "Writes the working document to the autosave slot",
+        params: &[],
+        enabled: None,
+        run: |app, _| {
+            if app.write_autosave() {
+                Ok(format!("autosave · {} clips", project_stats(app).1))
+            } else {
+                Err("could not write the autosave slot".into())
+            }
+        },
+    },
+    Command {
+        id: "project.recover",
+        group: "project",
+        label: "Resolve recovered work",
+        summary: "Keeps or discards unsaved work found on launch",
+        params: &[p!("action", Text, "keep | discard")],
+        enabled: None,
+        run: |app, a| {
+            let action = a.text_or_pos("action", 0).unwrap_or_default();
+            if app.recover.is_none() {
+                return Err("nothing to recover".into());
+            }
+            match action.as_str() {
+                "keep" => {
+                    app.recover_keep();
+                    Ok("recovered work kept".into())
+                }
+                "discard" => {
+                    app.recover_discard();
+                    Ok("recovered work discarded".into())
+                }
+                other => Err(format!("unknown action `{}` (keep | discard)", other)),
+            }
+        },
+    },
+    Command {
         id: "project.summary",
         group: "project",
         label: "Describe project",
@@ -376,6 +424,105 @@ pub static COMMANDS: &[Command] = &[
         run: |app, _| Ok(summary(app).dump()),
     },
     // --------------------------------------------------------- timeline
+    Command {
+        id: "edit.copy",
+        group: "edit",
+        label: "Copy clip",
+        summary: "Duplicates the selected clip just after itself",
+        params: &[],
+        enabled: Some(need_selection),
+        run: |app, _| {
+            app.dispatch("copy");
+            Ok("copied".into())
+        },
+    },
+    Command {
+        id: "edit.paste",
+        group: "edit",
+        label: "Paste clip",
+        summary: "Pastes the copied clip at the playhead",
+        params: &[],
+        enabled: None,
+        run: |app, _| {
+            app.dispatch("paste");
+            Ok("pasted".into())
+        },
+    },
+    Command {
+        id: "view.snap",
+        group: "view",
+        label: "Toggle snapping",
+        summary: "Turns magnetic snapping on the timeline on or off",
+        params: &[],
+        enabled: None,
+        run: |app, _| {
+            app.dispatch("toggle-snap");
+            Ok(format!("snap {}", if app.timeline.snap { "on" } else { "off" }))
+        },
+    },
+    Command {
+        id: "view.safe",
+        group: "view",
+        label: "Toggle safe areas",
+        summary: "Shows or hides the action and title safe guides in the monitor",
+        params: &[],
+        enabled: None,
+        run: |app, _| {
+            app.dispatch("toggle-safe");
+            Ok(format!("safe areas {}", if app.preview.safe { "on" } else { "off" }))
+        },
+    },
+    Command {
+        id: "view.keyframes",
+        group: "view",
+        label: "Toggle keyframe lane",
+        summary: "Shows or hides keyframe tracks under the timeline clips",
+        params: &[],
+        enabled: None,
+        run: |app, _| {
+            app.dispatch("toggle-keyframes");
+            Ok(format!("keyframes {}", if app.timeline.show_keyframes { "shown" } else { "hidden" }))
+        },
+    },
+    Command {
+        id: "timeline.renameTrack",
+        group: "timeline",
+        label: "Rename track",
+        summary: "Renames a track by index",
+        params: &[p!("track", Int, "track index, 0-based"), p!("name", Text, "new name")],
+        enabled: None,
+        run: |app, a| {
+            let i = a.int("track").unwrap_or(0).max(0) as usize;
+            let name = a.text_or_pos("name", 1).unwrap_or_default();
+            if i >= app.project.tracks.len() {
+                return Err(format!("no track {}", i));
+            }
+            if name.is_empty() {
+                return Err("name is required".into());
+            }
+            app.push_undo();
+            app.project.tracks[i].name = name.clone();
+            app.dirty = true;
+            Ok(format!("track {} renamed to {}", i, name))
+        },
+    },
+    Command {
+        id: "clip.effect",
+        group: "clip",
+        label: "Apply effect",
+        summary: "Applies a named visual effect to the selected clip",
+        params: &[p!("name", Text, "effect name, see asset.effects")],
+        enabled: Some(need_selection),
+        run: |app, a| {
+            let name = a.text_or_pos("name", 0).unwrap_or_default();
+            if !crate::ui::browser::EFFECTS.iter().any(|e| e.0 == name) {
+                let known: Vec<&str> = crate::ui::browser::EFFECTS.iter().map(|e| e.0).collect();
+                return Err(format!("unknown effect `{}` (one of: {})", name, known.join(", ")));
+            }
+            app.dispatch(&format!("effect:{}", name));
+            Ok(format!("effect {} applied", name))
+        },
+    },
     Command {
         id: "timeline.split",
         group: "timeline",

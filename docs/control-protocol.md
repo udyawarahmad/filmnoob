@@ -84,17 +84,19 @@ Closes the application after the reply is sent.
 
 | Group | ids |
 | --- | --- |
-| project | `project.new`, `project.save`, `project.load`, `project.demo`, `project.setAspect`, `project.setFps`, `project.summary`, `file.exportEDL`, `file.importEDL` |
-| timeline | `timeline.split`, `.delete`, `.rippleDelete`, `.duplicate`, `.freeze`, `.trimStart`, `.trimEnd`, `.place`, `.move`, `.select`, `.selectAt`, `.addTrack`, `.removeTrack`, `.moveTrack`, `.setTrackFlag`, `.setTrackVolume`, `.clearGap` |
+| project | `project.autosave`, `project.recover` (`keep`/`discard`), `project.new`, `project.save`, `project.load`, `project.demo`, `project.setAspect`, `project.setFps`, `project.summary`, `file.exportEDL`, `file.importEDL` |
+| edit | `edit.copy`, `edit.paste` |
+| view | `view.snap`, `view.safe`, `view.keyframes` |
+| timeline | `timeline.renameTrack`, `timeline.split`, `.delete`, `.rippleDelete`, `.duplicate`, `.freeze`, `.trimStart`, `.trimEnd`, `.place`, `.move`, `.select`, `.selectAt`, `.addTrack`, `.removeTrack`, `.moveTrack`, `.setTrackFlag`, `.setTrackVolume`, `.clearGap` |
 | playback | `playback.play`, `.pause`, `.toggle`, `playhead.seek`, `playhead.step`, `marker.add` |
-| clip | `clip.set`, `clip.get`, `clip.setBlend`, `clip.rotate`, `clip.mirror`, `clip.reverse`, `clip.reset`, `keyframe.add`, `keyframe.remove` |
+| clip | `clip.effect` (visual effect by name, see `asset.effects`), `clip.set`, `clip.get`, `clip.setBlend`, `clip.rotate`, `clip.mirror`, `clip.reverse`, `clip.reset`, `keyframe.add`, `keyframe.remove` |
 | colour | `colour.preset`, `colour.looks` |
 | text | `text.add`, `text.set`, `text.style` |
 | audio | `audio.mute`, `audio.mixdown`, `audio.loudness` |
 | asset | `asset.list`, `asset.import`, `asset.scan`, `asset.applyEffect` |
 | export | `export.settings`, `export.start`, `export.cancel`, `export.wait` |
 | ui | `ui.workspace`, `ui.scopes`, `ui.zoom`, `ui.dialog`, `ui.screenshot` |
-| edit | `undo`, `redo` |
+| history | `undo`, `redo` |
 | app | `app.quit` |
 
 `filmnoob --commands` prints them with their parameters; `--commands --json`

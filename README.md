@@ -70,6 +70,9 @@ selection. Timeline across the bottom.
   property, drawn as diamonds on the clip and interpolated smoothly.
 - **Unlimited undo/redo** over the project model itself: undo restores the data,
   not a screenshot.
+- **Autosave and crash recovery**: the working document is written to an
+  autosave slot every twenty seconds while it has unsaved changes, and on the
+  next launch a dialog offers to keep that work or reload the saved project.
 - **Eight workspaces** (Default, Media, Editing, Vertical, Timeline, Colour,
   Audio, Dual Preview) with draggable splitters whose proportions are remembered
   per workspace in `~/.config/filmnoob/settings.json`.
@@ -167,7 +170,7 @@ self test (`io::avi::inspect`) and the `tools/avi_probe.py` oracle.
 
 Every user-facing action is a command with an id, typed parameters and an
 enabled state. The UI, the CLI and the control channel all dispatch the same
-table (65 commands today).
+table (74 commands today).
 
 ```console
 $ filmnoob --commands

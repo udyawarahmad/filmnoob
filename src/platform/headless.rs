@@ -121,6 +121,12 @@ pub fn selftest() -> bool {
             println!("  FAIL {}", name);
         }
     };
+    // Keep the test hermetic: its own config dir, so no user settings, saved
+    // layout or autosave slot can change the outcome.
+    let cfg = std::env::temp_dir().join("filmnoob-selftest-config");
+    let _ = std::fs::create_dir_all(&cfg);
+    std::env::set_var("XDG_CONFIG_HOME", &cfg);
+
     let mut app = App::new(true);
     app.ui.c.resize(1600, 950);
     app.settings.quiet = true;
@@ -291,8 +297,19 @@ pub fn selftest() -> bool {
     let loud = crate::engine::loudness(&tone, sr);
     check(
         &format!("K-weighted loudness ({:.1} LUFS for a −20 dBFS sine)", loud.integrated),
-        (loud.integrated + 20.7).abs() < 0.8 && (loud.peak + 20.0).abs() < 0.3,
+        (loud.integrated + 20.0).abs() < 0.4 && (loud.peak + 20.0).abs() < 0.2,
     );
+
+    // ---- autosave slot
+    let wrote = app.write_autosave();
+    let slot = crate::app::App::autosave_path_public();
+    let back = crate::io::json::read(&slot).and_then(|j| crate::app::project_from_json(&j));
+    let autosave_ok = wrote
+        && back
+            .map(|p| p.total_clips() == app.project.total_clips() && p.name == app.project.name)
+            .unwrap_or(false);
+    check("autosave slot round-trips the document", autosave_ok);
+    let _ = std::fs::remove_file(&slot);
 
     // ---- command registry
     let cmds = crate::commands::COMMANDS.len();
