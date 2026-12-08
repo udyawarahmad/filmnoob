@@ -84,7 +84,7 @@ Closes the application after the reply is sent.
 
 | Group | ids |
 | --- | --- |
-| project | `project.new`, `project.save`, `project.load`, `project.demo`, `project.setAspect`, `project.setFps`, `project.summary` |
+| project | `project.new`, `project.save`, `project.load`, `project.demo`, `project.setAspect`, `project.setFps`, `project.summary`, `file.exportEDL`, `file.importEDL` |
 | timeline | `timeline.split`, `.delete`, `.rippleDelete`, `.duplicate`, `.freeze`, `.trimStart`, `.trimEnd`, `.place`, `.move`, `.select`, `.selectAt`, `.addTrack`, `.removeTrack`, `.moveTrack`, `.setTrackFlag`, `.setTrackVolume`, `.clearGap` |
 | playback | `playback.play`, `.pause`, `.toggle`, `playhead.seek`, `playhead.step`, `marker.add` |
 | clip | `clip.set`, `clip.get`, `clip.setBlend`, `clip.rotate`, `clip.mirror`, `clip.reverse`, `clip.reset`, `keyframe.add`, `keyframe.remove` |
@@ -93,12 +93,14 @@ Closes the application after the reply is sent.
 | audio | `audio.mute`, `audio.mixdown` |
 | asset | `asset.list`, `asset.import`, `asset.scan`, `asset.applyEffect` |
 | export | `export.settings`, `export.start`, `export.cancel`, `export.wait` |
-| ui | `ui.workspace`, `ui.zoom`, `ui.dialog`, `ui.screenshot` |
+| ui | `ui.workspace`, `ui.scopes`, `ui.zoom`, `ui.dialog`, `ui.screenshot` |
 | edit | `undo`, `redo` |
 | app | `app.quit` |
 
 `filmnoob --commands` prints them with their parameters; `--commands --json`
-prints the machine-readable form.
+prints the machine-readable form. On the command line a bare word fills the
+first parameter, so `filmnoob --exec 'ui.workspace Colour'` and
+`--exec 'ui.workspace target=Colour'` are the same call.
 
 ## A worked session
 

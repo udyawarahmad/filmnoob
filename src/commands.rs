@@ -47,21 +47,28 @@ pub struct Param {
 /// Typed access to a command's arguments, with friendly errors.
 pub struct Args {
     obj: Json,
+    /// bare words from a command line, in order (`ui.workspace Colour`)
+    pos: Vec<String>,
 }
 
 impl Args {
     pub fn new(obj: Json) -> Args {
-        Args { obj }
+        Args { obj, pos: Vec::new() }
     }
 
     pub fn empty() -> Args {
-        Args { obj: Json::obj() }
+        Args { obj: Json::obj(), pos: Vec::new() }
     }
 
     /// Builds arguments from `name=value` pairs (used by the CLI).
     pub fn pairs(raw: &[String]) -> Args {
         let mut o = Json::obj();
+        let mut pos = Vec::new();
         for item in raw {
+            if !item.contains('=') {
+                pos.push(item.clone());
+                continue;
+            }
             if let Some((k, v)) = item.split_once('=') {
                 let val = if let Ok(n) = v.parse::<f64>() {
                     Json::f(n)
@@ -73,7 +80,18 @@ impl Args {
                 o.set(k.trim(), val);
             }
         }
-        Args { obj: o }
+        Args { obj: o, pos }
+    }
+
+    /// A named parameter, falling back to the n-th bare word.
+    pub fn text_or_pos(&self, k: &str, i: usize) -> Option<String> {
+        self.opt_text(k).or_else(|| self.pos.get(i).cloned())
+    }
+
+    /// A numeric parameter, falling back to the n-th bare word.
+    pub fn float_or_pos(&self, k: &str, i: usize) -> Option<f64> {
+        self.opt_float(k)
+            .or_else(|| self.pos.get(i).and_then(|v| v.parse::<f64>().ok()))
     }
 
     fn item(&self, k: &str) -> Option<&Json> {
@@ -714,7 +732,10 @@ pub static COMMANDS: &[Command] = &[
         params: &[p!("at", Float, "time in seconds")],
         enabled: None,
         run: |app, a| {
-            let at = a.float("at")?.max(0.0);
+            let at = a
+                .float_or_pos("at", 0)
+                .ok_or_else(|| "missing parameter `at` (seconds)".to_string())?
+                .max(0.0);
             app.set_playhead(at);
             Ok(format!("{:.3}s", app.playhead))
         },
@@ -1205,7 +1226,9 @@ pub static COMMANDS: &[Command] = &[
         params: &[p!("target", Text, "index 1-8 or a workspace name")],
         enabled: None,
         run: |app, a| {
-            let raw = a.text("target")?;
+            let raw = a
+                .text_or_pos("target", 0)
+                .ok_or_else(|| "missing parameter `target` (workspace index or name)".to_string())?;
             let idx = if let Ok(i) = raw.parse::<usize>() {
                 i.saturating_sub(1)
             } else {
@@ -1216,6 +1239,37 @@ pub static COMMANDS: &[Command] = &[
             };
             app.set_layout(idx);
             Ok(format!("workspace · {}", crate::app::LAYOUT_NAMES[app.layout.min(7)]))
+        },
+    },
+    Command {
+        id: "ui.scopes",
+        group: "ui",
+        label: "Show scopes",
+        summary: "Toggles the waveform/parade/vectorscope column beside the monitor",
+        params: &[p!(opt "kind", Text, "waveform | parade | vectorscope")],
+        enabled: None,
+        run: |app, a| {
+            match a.opt_text("kind").as_deref() {
+                Some("waveform") => {
+                    app.scope_kind = 0;
+                    app.show_scopes = true;
+                }
+                Some("parade") => {
+                    app.scope_kind = 1;
+                    app.show_scopes = true;
+                }
+                Some("vectorscope") => {
+                    app.scope_kind = 2;
+                    app.show_scopes = true;
+                }
+                Some("off") | None => app.show_scopes = !app.show_scopes,
+                Some(other) => return Err(format!("unknown scope `{}`", other)),
+            }
+            Ok(format!(
+                "scopes {} · {}",
+                if app.show_scopes { "on" } else { "off" },
+                ["waveform", "parade", "vectorscope"][app.scope_kind.min(2)]
+            ))
         },
     },
     Command {
@@ -1282,6 +1336,46 @@ pub static COMMANDS: &[Command] = &[
         },
     },
     Command {
+        id: "file.exportEDL",
+        group: "project",
+        label: "Export EDL",
+        summary: "Writes a CMX 3600 edit list for the whole sequence",
+        params: &[p!(opt "path", Text, "output .edl path")],
+        enabled: None,
+        run: |app, a| {
+            let path = a
+                .opt_text("path")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| app.project_file().with_extension("edl"));
+            match crate::io::edl::export(&app.project, &path) {
+                Ok(n) => Ok(format!("{} events → {}", n, path.display())),
+                Err(e) => Err(format!("write failed: {}", e)),
+            }
+        },
+    },
+    Command {
+        id: "file.importEDL",
+        group: "project",
+        label: "Import EDL",
+        summary: "Adds the events of a CMX 3600 edit list to the sequence",
+        params: &[p!(opt "path", Text, "input .edl path")],
+        enabled: None,
+        run: |app, a| {
+            let path = a
+                .opt_text("path")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| app.project_file().with_extension("edl"));
+            app.push_undo();
+            match crate::io::edl::import(&path, &mut app.project) {
+                Some(imp) => {
+                    app.invalidate_preview();
+                    Ok(format!("{} events from {}", imp.events, path.display()))
+                }
+                None => Err(format!("no readable EDL at {}", path.display())),
+            }
+        },
+    },
+    Command {
         id: "undo",
         group: "edit",
         label: "Undo",
@@ -1345,11 +1439,15 @@ pub fn find(id: &str) -> Option<&'static Command> {
 
 /// Runs a command with JSON arguments.
 pub fn execute(app: &mut App, id: &str, args: Json) -> Result<String, String> {
+    execute_with(app, id, Args::new(args))
+}
+
+/// Runs a command with already-parsed arguments (JSON or CLI words).
+pub fn execute_with(app: &mut App, id: &str, args: Args) -> Result<String, String> {
     let cmd = find(id).ok_or_else(|| format!("unknown command `{}`", id))?;
     if let Some(check) = cmd.enabled {
         check(app)?;
     }
-    let args = Args::new(args);
     let before = app.project.clone();
     let out = (cmd.run)(app, &args);
     if out.is_err() {
@@ -1369,7 +1467,7 @@ pub fn execute_line(app: &mut App, line: &str) -> Result<String, String> {
             return Err(format!("`{}` takes no parameters", id));
         }
     }
-    execute(app, id, Args::pairs(&rest).raw().clone())
+    execute_with(app, id, Args::pairs(&rest))
 }
 
 /// Machine-readable description of the registry, for `--commands --json`

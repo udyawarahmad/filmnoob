@@ -6,6 +6,7 @@ pub mod icons;
 pub mod inspector;
 pub mod overlays;
 pub mod preview;
+pub mod scopes;
 pub mod theme;
 pub mod timeline;
 pub mod topbar;

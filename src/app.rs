@@ -274,6 +274,9 @@ pub struct App {
     pub thumbs: std::collections::HashMap<Id, Rc<Image>>,
     /// JSON-lines control channel, when `--control PORT` was passed.
     pub control: Option<crate::platform::control::Link>,
+    /// Scopes beside the monitor: off, waveform, parade, vectorscope.
+    pub show_scopes: bool,
+    pub scope_kind: usize,
 }
 
 pub struct ActiveExport {
@@ -333,6 +336,8 @@ impl App {
             window_title_dirty: false,
             thumbs: std::collections::HashMap::new(),
             control: None,
+            show_scopes: false,
+            scope_kind: 0,
         };
         app.timeline.snap = app.settings.snap;
         if demo {
@@ -1285,6 +1290,43 @@ impl App {
         false
     }
 
+    /// Writes a CMX 3600 EDL next to the project file.
+    pub fn export_edl(&mut self) -> Option<String> {
+        let path = self.project_file().with_extension("edl");
+        match crate::io::edl::export(&self.project, &path) {
+            Ok(n) => {
+                self.toast(&format!("EDL · {} events → {}", n, path.display()));
+                Some(path.to_string_lossy().to_string())
+            }
+            Err(e) => {
+                self.toast(&format!("EDL export failed: {}", e));
+                None
+            }
+        }
+    }
+
+    /// Reads an EDL from next to the project file, or the given path.
+    pub fn import_edl(&mut self) -> Option<String> {
+        let path = self.project_file().with_extension("edl");
+        self.import_edl_from(&path)
+    }
+
+    pub fn import_edl_from(&mut self, path: &std::path::Path) -> Option<String> {
+        self.push_undo();
+        match crate::io::edl::import(path, &mut self.project) {
+            Some(imp) => {
+                self.invalidate_preview();
+                let msg = format!("EDL · {} events imported from {}", imp.events, path.display());
+                self.toast(&msg);
+                Some(msg)
+            }
+            None => {
+                self.toast(&format!("No readable EDL at {}", path.display()));
+                None
+            }
+        }
+    }
+
     pub fn import_media(&mut self) {
         let p = self.browser.import_path.trim().to_string();
         if p.is_empty() {
@@ -1470,7 +1512,17 @@ impl App {
         if insp_w > 40.0 {
             ui::inspector::draw(self, insp_rect);
         }
+        let (center, scope_rect) = if self.show_scopes && center.w > 420.0 {
+            let sw = ui::scopes::WIDTH.min(center.w * 0.42);
+            let sc = Rect::new(center.right() - sw, center.y, sw, center.h);
+            (Rect::new(center.x, center.y, center.w - sw - 6.0, center.h), Some(sc))
+        } else {
+            (center, None)
+        };
         ui::preview::draw(self, center);
+        if let Some(sc) = scope_rect {
+            ui::scopes::draw(self, sc, self.scope_kind);
+        }
         ui::timeline::draw(self, timeline_rect);
 
         // splitters
@@ -2455,6 +2507,19 @@ impl App {
             "rotate" => self.rotate_clip(),
             "mirror" => self.mirror_clip(),
             "fit-preview" => self.preview.fit = true,
+            "edl-save" => {
+                self.export_edl();
+            }
+            "edl-load" => {
+                self.import_edl();
+            }
+            "scopes" => self.show_scopes = !self.show_scopes,
+            "scopekind" => {
+                if let Ok(i) = arg.parse::<usize>() {
+                    self.scope_kind = i.min(2);
+                    self.show_scopes = true;
+                }
+            }
             "toggle-safe" => {
                 self.preview.safe = !self.preview.safe;
                 self.settings.show_safe = self.preview.safe;

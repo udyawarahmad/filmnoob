@@ -14,6 +14,7 @@ _Last reviewed 2026-12-08._
 | Inspector (video / text / audio variants, keyframes, typed fields) | works |
 | Program monitor (transform handles, quality, safe margins, dual preview) | works |
 | Colour (looks, HSL-ish controls, before/after) | works |
+| Scopes (waveform, parade, vectorscope) | works |
 | Titles and captions (styled text, caption track, auto-caption) | works |
 | Audio (gain, pan, fades, EQ, ducking, synthesized demo score) | works, no device output |
 | Export (MJPEG AVI + PNG sequence + WAV) | works |
@@ -24,7 +25,7 @@ _Last reviewed 2026-12-08._
 | H.264 / HEVC / ProRes, MP4 / MOV | **absent** |
 | GPU compositing | **absent** |
 | Audio output device, monitoring | **absent** (mixdown only) |
-| Interchange (EDL, FCPXML, OTIO) | **absent** |
+| Interchange | CMX 3600 EDL in/out works; FCPXML, OTIO, AAF **absent** |
 
 ## What is next, in order
 
@@ -33,9 +34,10 @@ _Last reviewed 2026-12-08._
    encoder from the specification — the largest single piece of work left.
 2. **Audio out.** A minimal ALSA/CoreAudio/WASAPI output behind a trait, with
    the sound card as the playback clock, so scrubbing has sound.
-3. **Interchange.** CMX 3600 EDL first (text, small, useful), then FCP7 XML.
-4. **Scopes.** Waveform, vectorscope and histogram computed from the rendered
-   frame, in the Colour workspace next to the monitor.
+3. **More interchange.** FCP7 XML next, then OpenTimelineIO; the EDL reader is
+   the template.
+4. **Histogram and RGB levels** in the scope column, and a second scope beside
+   the first.
 5. **Loudness.** ITU-R BS.1770 momentary/short-term/integrated readings from the
    mix, shown as meters during playback.
 6. **Render cache.** Cache rendered segments by content hash so an edit only

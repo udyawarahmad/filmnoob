@@ -44,13 +44,14 @@ the model; the model never touches the UI; the codecs never touch the app.
 | --- | --- |
 | `render/canvas.rs` | software rasteriser: rects, rounded rects, gradients, strokes, blits, scaled blits, alpha |
 | `font.rs` | TrueType parser, glyph outline flattening, hint-free rasterisation, kerning, cache |
-| `ui/` | the toolkit (buttons, sliders, dropdowns, tabs, chips, scroll areas) and the four panels |
+| `ui/` | the toolkit (buttons, sliders, dropdowns, tabs, chips, scroll areas), the four panels and `scopes.rs` |
 | `engine.rs` | scene synthesis, clip filters, text layers, compositing, thumbnails, audio synthesis and mixing |
 | `app.rs` | session state, undo/redo, selection, keyboard map, export job, persistence |
 | `commands.rs` | the command registry and its JSON argument surface |
 | `io/png.rs` | PNG write (own LZ77 + fixed Huffman deflate) and read (inflate) |
 | `io/jpeg.rs` | baseline JPEG encoder: 4:2:0, standard tables, own FDCT and Huffman coder |
 | `io/avi.rs` | AVI 1.0 muxer: RIFF header, interleaved MJPEG + PCM, idx1 index |
+| `io/edl.rs` | CMX 3600 edit lists, export and import |
 | `io/wav.rs` | WAV read/write and PCM conversion |
 | `io/json.rs` | JSON parse/print, pretty and compact |
 | `platform/x11.rs` | X11 core-protocol client: window, events, PutImage blits |

@@ -1,4 +1,5 @@
 pub mod avi;
+pub mod edl;
 pub mod jpeg;
 pub mod json;
 pub mod png;

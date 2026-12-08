@@ -27,6 +27,7 @@ The same map is shown in the app with `?` (Keyboard shortcuts).
 | `+` / `-` | timeline zoom |
 | `Home` / `End` | start / end of the sequence |
 | `N` | toggle snapping |
+| `Alt+S` | video scopes |
 | `Ctrl+S` | save the project |
 | `Ctrl+E` | export dialog |
 | `Ctrl+I` | import media |

@@ -22,12 +22,14 @@ cargo build --release
   ok   project serialises and parses back
   ok   export writes PNG frames
   ok   exported frame decodes as an image
-  ok   command registry runs and rejects (61 commands)
+  ok   timecode labels frames (00:03:06 · 01:00;02 · Some(5.5))
+  ok   EDL round-trips (19 events)
+  ok   command registry runs and rejects (64 commands)
   ok   JPEG encoder writes SOI/SOF0/DHT/EOI
   .. avi 64x48 @30 fps, 8 frames, audio true, 16 chunks
   ok   AVI muxer writes a well-formed file (61342 bytes)
 
-13 passed, 0 failed
+15 passed, 0 failed
 ```
 
 What each one is actually guarding:
@@ -41,6 +43,8 @@ What each one is actually guarding:
 | serialise / parse | the project JSON round-trips (the file a user saves is the file they load) |
 | export frames | the exporter writes real PNGs at the chosen size |
 | frame decodes | the written PNG is readable by our own decoder |
+| timecode | frame-accurate SMPTE labels, including 29.97 drop-frame and parsing back |
+| EDL | export → import → export produces the same edit list |
 | command registry | a good command runs, an unknown one and a disabled one are refused |
 | JPEG | SOI, SOF0, four DHT segments, EOI present and the stream is non-trivial |
 | AVI | header, streams, frame count and chunk chain read back through `io::avi::inspect` |

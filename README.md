@@ -11,12 +11,13 @@
   <img alt="Pure Rust" src="https://img.shields.io/badge/pure-Rust-8b5cf6?style=flat-square&logo=rust&logoColor=white">
   <img alt="Zero dependencies" src="https://img.shields.io/badge/dependencies-none-6a3fd6?style=flat-square">
   <img alt="License Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-8b5cf6?style=flat-square">
-  <img alt="Self test 13/13" src="https://img.shields.io/badge/selftest-13%2F13-35c48b?style=flat-square">
+  <img alt="Self test 15/15" src="https://img.shields.io/badge/selftest-15%2F15-35c48b?style=flat-square">
 </p>
 
 <p align=center>
   <a href="#edit">Edit</a> ·
   <a href="#colour">Colour</a> ·
+  <a href="#scopes">Scopes</a> ·
   <a href="#audio">Audio</a> ·
   <a href="#titles-and-captions">Titles</a> ·
   <a href="#formats">Formats</a> ·
@@ -85,6 +86,17 @@ selection. Timeline across the bottom.
 - Grading applies to the composited frame on export, so what the monitor shows
   is what the file contains.
 
+## Scopes
+
+<p align=center>
+  <img src="docs/images/scopes.png" alt="The Colour workspace: the program monitor with the waveform scope beside it, and the colour adjustment controls in the inspector" width="100%">
+</p>
+
+A luma waveform, an RGB parade and a YUV vectorscope, measured from the frame
+the monitor is showing and drawn beside it (`Alt+S`, or View ▸ Video Scopes).
+The vectorscope's targets sit at the real hue angles of the primaries, so a
+blue title track reads as a trace climbing toward cyan-blue.
+
 ## Audio
 
 - Per-clip gain, pan, fades, pitch, denoise, five-band EQ, voice effects and
@@ -122,6 +134,11 @@ No FFmpeg inside. Each entry below is implemented here, from its specification.
 | X11 | ✓ | | core protocol client, PutImage |
 | WebSocket | ✓ | ✓ | SHA-1 + base64 handshake, RLE frames |
 
+**Interchange.** CMX 3600 EDL export and import (File menu, or
+`file.exportEDL` / `file.importEDL`), with source and record timecode, clip
+names and per-channel tracks. A sequence exported and re-imported produces the
+same edit list, which the self test checks.
+
 ¹ the media bin imports still images and WAV; the AVI reader is used by the
 self test (`io::avi::inspect`) and the `tools/avi_probe.py` oracle.
 
@@ -149,7 +166,7 @@ self test (`io::avi::inspect`) and the `tools/avi_probe.py` oracle.
 
 Every user-facing action is a command with an id, typed parameters and an
 enabled state. The UI, the CLI and the control channel all dispatch the same
-table (61 commands today).
+table (64 commands today).
 
 ```console
 $ filmnoob --commands
@@ -179,7 +196,7 @@ cargo build --release
 ./target/release/filmnoob                      # native window (X11 / XWayland / XQuartz)
 ./target/release/filmnoob --serve 8080         # the same editor in a browser
 ./target/release/filmnoob --shot out.png 1600x950 export
-./target/release/filmnoob --selftest           # 13 checks, no display needed
+./target/release/filmnoob --selftest           # 15 checks, no display needed
 ```
 
 There are no build dependencies beyond a stable Rust toolchain. If no display
@@ -198,6 +215,11 @@ is available the binary says so and points at `--serve` and `--shot`.
 | `--shot out.png [WxH] [scene]` | offscreen interface screenshot |
 | `--selftest` | the regression suite |
 | `--icons out.png` | the icon sheet |
+
+Shortcuts: `Space` play, `S` split, `Del` delete, `Shift+Del` ripple delete,
+`Ctrl+D` duplicate, `K` keyframe, `M` marker, `B` freeze, `R` rotate,
+`F` fit, `N` snap, `Alt+S` scopes, `Alt+1…8` workspaces, `?` the sheet. The full
+map is [docs/keyboard.md](docs/keyboard.md).
 
 Screenshot scenes: `default`, `export`, `shortcuts`, `settings`, `layout1`…
 `layout8`, `empty`.
@@ -224,8 +246,8 @@ Screenshot scenes: `default`, `export`, `shortcuts`, `settings`, `layout1`…
 
 FilmNoob is young and honest about it.
 
-- **Editing, colour, titles, audio mixing, export and the command surface work
-  today** and are covered by the self test.
+- **Editing, colour, scopes, titles, audio mixing, EDL interchange, export and
+  the command surface work today** and are covered by the self test.
 - **The delivery format is Motion JPEG in AVI.** It plays everywhere and is
   written here from the specification, but it is not small. H.264 export is the
   next big piece of work, not a configuration change.

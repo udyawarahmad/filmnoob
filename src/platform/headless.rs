@@ -246,6 +246,40 @@ pub fn selftest() -> bool {
     check("exported frame decodes as an image", img_ok);
     let _ = std::fs::remove_dir_all(&dir);
 
+    // ---- timecode
+    let tc_ndf = crate::util::timecode(3.2, 30.0);
+    // frame 1800 at 29.97 drop-frame is labelled 00:01:00;02, because 00 and 01
+    // are skipped at the top of each minute (except every tenth)
+    let tc_df = crate::util::timecode(1800.0 / (30000.0 / 1001.0), 30000.0 / 1001.0);
+    let parsed = crate::util::parse_timecode("00:00:05:15", 30.0);
+    check(
+        &format!("timecode labels frames ({} · {} · {:?})", tc_ndf, tc_df, parsed),
+        tc_ndf == "00:03:06" && tc_df == "01:00;02" && (parsed.unwrap_or(0.0) - 5.5).abs() < 1e-9,
+    );
+
+    // ---- EDL round trip
+    let edl_a = std::env::temp_dir().join("filmnoob-selftest-a.edl");
+    let edl_b = std::env::temp_dir().join("filmnoob-selftest-b.edl");
+    let wrote = crate::io::edl::export(&app.project, &edl_a).unwrap_or(0);
+    let mut copy = crate::model::Project::new_empty();
+    copy.fps = app.project.fps;
+    let imported = crate::io::edl::import(&edl_a, &mut copy).map(|i| i.events).unwrap_or(0);
+    let _ = crate::io::edl::export(&copy, &edl_b);
+    let text_a = std::fs::read_to_string(&edl_a).unwrap_or_default();
+    let text_b = std::fs::read_to_string(&edl_b).unwrap_or_default();
+    let events = |t: &str| -> Vec<String> {
+        t.lines()
+            .filter(|l| l.starts_with(|c: char| c.is_ascii_digit()) || l.starts_with("* FROM"))
+            .map(|l| l.to_string())
+            .collect()
+    };
+    check(
+        &format!("EDL round-trips ({} events)", wrote),
+        wrote > 0 && imported == wrote && events(&text_a) == events(&text_b),
+    );
+    let _ = std::fs::remove_file(&edl_a);
+    let _ = std::fs::remove_file(&edl_b);
+
     // ---- command registry
     let cmds = crate::commands::COMMANDS.len();
     let cmd_ok = crate::commands::execute_line(&mut app, "playhead.seek at=2.0").is_ok()
