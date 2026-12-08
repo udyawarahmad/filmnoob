@@ -1,212 +1,260 @@
-# FilmNoob Studio
+<h1 align=center>FilmNoob Studio</h1>
 
-A desktop video editor written from scratch in **pure Rust** — no crates, no
-GUI toolkit, no image or font libraries. The window, the widgets, the TrueType
-rasteriser, the PNG codec, the audio mixer and the export pipeline are all
-implemented in this repository against `std` alone.
+<p align=center>
+  <b>A non-linear video editor written from scratch in pure Rust.</b><br>
+  No crates. No toolkit. No FFmpeg. The window, the widgets, the TrueType
+  rasteriser, the PNG/JPEG codecs, the AVI muxer, the audio mixer and the
+  WebSocket preview server are all in this repository.
+</p>
 
+<p align=center>
+  <img alt="Pure Rust" src="https://img.shields.io/badge/pure-Rust-8b5cf6?style=flat-square&logo=rust&logoColor=white">
+  <img alt="Zero dependencies" src="https://img.shields.io/badge/dependencies-none-6a3fd6?style=flat-square">
+  <img alt="License Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-8b5cf6?style=flat-square">
+  <img alt="Self test 13/13" src="https://img.shields.io/badge/selftest-13%2F13-35c48b?style=flat-square">
+</p>
+
+<p align=center>
+  <a href="#edit">Edit</a> ·
+  <a href="#colour">Colour</a> ·
+  <a href="#audio">Audio</a> ·
+  <a href="#titles-and-captions">Titles</a> ·
+  <a href="#formats">Formats</a> ·
+  <a href="#export">Export</a> ·
+  <a href="#built-for-agents">Agents</a> ·
+  <a href="#get-started">Get started</a> ·
+  <a href="#documentation">Docs</a> ·
+  <a href="#status">Status</a>
+</p>
+
+<p align=center>
+  <img src="docs/images/hero.png" alt="FilmNoob Studio in the Default workspace: media browser on the left, the program monitor showing a Neon Drift title with the transform box, a context-sensitive inspector on the right, and a six-track timeline" width="100%">
+</p>
+
+<p align=center><sub><i>Neon Drift</i>, the built-in demo: nineteen clips across six tracks — captions, text, an overlay, video, two audio tracks — with keyframes, waveforms and a live inspector. Every pixel is composited by FilmNoob's own renderer.</sub></p>
+
+FilmNoob is a professional-shaped editor: bins, a program monitor, a
+context-sensitive inspector, a multi-track timeline with trim handles, snapping
+and keyframes, eight workspaces, and an exporter that writes a real video file.
+Underneath there is no framework to lean on: the software rasteriser, the
+TrueType parser, the PNG encoder *and* decoder, the baseline JPEG encoder, the
+AVI muxer, the WAV mixer and the X11 client are ordinary safe Rust written
+against their public specifications.
+
+And every action in the app — every menu item, slider and drag — is a **command**
+with an id and typed parameters, so the CLI, the JSON control channel and an AI
+agent drive the same engine a person does.
+
+<br>
+
+## Edit
+
+<p align=center>
+  <img src="docs/images/media.png" alt="The Media workspace: a wide browser with grid and list views, thumbnails with duration badges, and the timeline below" width="100%">
+</p>
+
+**The panels you already know.** Media browser on the left with ten categories,
+grid and list views, search, filters, sorting, thumbnails with duration badges
+and waveforms, import by path and drag-and-drop onto the timeline. Program
+monitor in the middle with transport, SMPTE timecode and on-canvas transform
+handles. Context-sensitive inspector on the right that rewrites itself for the
+selection. Timeline across the bottom.
+
+- **Trim, split, ripple, freeze, reverse, rotate, mirror, duplicate.** Trim
+  handles on both clip edges, cross-track dragging, snapping with guide lines,
+  ripple delete that closes the gap, and trim-to-playhead.
+- **Six track types** — caption, text, overlay, video, two audio — with lock,
+  hide/mute, volume, rename and a per-track options menu.
+- **Keyframes** on position, scale, rotation, opacity, volume and every colour
+  property, drawn as diamonds on the clip and interpolated smoothly.
+- **Unlimited undo/redo** over the project model itself: undo restores the data,
+  not a screenshot.
+- **Eight workspaces** (Default, Media, Editing, Vertical, Timeline, Colour,
+  Audio, Dual Preview) with draggable splitters whose proportions are remembered
+  per workspace in `~/.config/filmnoob/settings.json`.
+
+<br>
+
+## Colour
+
+- Exposure, brightness, contrast, saturation, temperature, tint, highlights,
+  shadows, vibrance, sharpening, vignette, grain, blur and monochrome.
+- The built-in looks are colour transforms written in code, and you can save
+  your own grade as a project preset.
+- Before/after comparison, per-property keyframing and section resets.
+- Grading applies to the composited frame on export, so what the monitor shows
+  is what the file contains.
+
+## Audio
+
+- Per-clip gain, pan, fades, pitch, denoise, five-band EQ, voice effects and
+  ducking; per-track fader, mute and solo.
+- The demo score, ambience and sound effects are **synthesised** by the engine —
+  there is no sample library in the repository.
+- `engine::mix_audio` produces the same mix for the WAV sidecar and the AVI's
+  PCM track.
+- No output device yet: monitoring is not implemented, mixdown is.
+
+## Titles and captions
+
+- A real TrueType engine: glyph outlines flattened, filled and rasterised per
+  frame, with kerning and a cache, so titles stay sharp at any size.
+- Title presets, font weight, size, tracking, line height, alignment,
+  stroke, shadow and a background box — all live in the inspector.
+- A caption track with caption styles and an auto-caption helper, keyed to the
+  text layer system.
+
+<br>
+
+## Formats
+
+No FFmpeg inside. Each entry below is implemented here, from its specification.
+
+| | Read | Write | Notes |
+|---|:---:|:---:|---|
+| **PNG** | ✓ | ✓ | own LZ77 + fixed-Huffman deflate for writing, inflate for reading |
+| **BMP** | ✓ | | import |
+| **WAV** | ✓ | ✓ | PCM 16-bit, mixdown and demo synthesis |
+| **JPEG** | | ✓ | baseline encoder: 4:2:0, standard tables, own FDCT and Huffman coder |
+| **AVI** | ✓¹ | ✓ | RIFF muxer, interleaved MJPEG + PCM, idx1 index |
+| **JSON** | ✓ | ✓ | project files, settings, control channel |
+| TrueType | ✓ | | outlines, kerning, rasterisation |
+| X11 | ✓ | | core protocol client, PutImage |
+| WebSocket | ✓ | ✓ | SHA-1 + base64 handshake, RLE frames |
+
+¹ the media bin imports still images and WAV; the AVI reader is used by the
+self test (`io::avi::inspect`) and the `tools/avi_probe.py` oracle.
+
+## Export
+
+<p align=center>
+  <img src="docs/images/export.png" alt="The export dialog: presets for YouTube, Shorts, Reels, TikTok and Square, AVI format, range, resolution, frame rate, bitrate and quality" width="90%">
+</p>
+
+- Presets for YouTube 1080p/4K, Shorts, Reels, TikTok, Square and Preview,
+  plus any custom resolution and 24/25/30/50/60 fps.
+- **Range**: the whole sequence, playhead to end, or custom.
+- **AVI (Motion JPEG + PCM)** by default: one file, indexed and seekable, with
+  the mixed audio interleaved. Quality maps onto the JPEG tables.
+- **PNG sequence + WAV**, and **WAV only**, when another tool needs them.
+- Runs in the background with progress, a frame counter and cancel; the window
+  stays live while it renders.
+
+```sh
+./target/release/filmnoob --exec 'export.settings width=1280 height=720 from=3 to=6' \
+    --exec 'export.start path=/tmp/render' --exec 'export.wait'
 ```
-cargo run --release                 # open the native window (X11 / XWayland)
-cargo run --release -- --serve 8080 # drive the same editor from a browser
-cargo run --release -- --shot out.png 1600x950   # offscreen screenshot
-cargo run --release -- --selftest   # editing / undo / export regression suite
+
+## Built for agents
+
+Every user-facing action is a command with an id, typed parameters and an
+enabled state. The UI, the CLI and the control channel all dispatch the same
+table (61 commands today).
+
+```console
+$ filmnoob --commands
+TIMELINE
+  timeline.split           Split at playhead
+  timeline.place           Place asset on a track — asset:int track:string [at=float]
+  clip.set                 Set a clip property — [clip=int] prop:string value:float
+$ filmnoob --exec 'playhead.seek at=4' --exec 'timeline.selectAt' --exec 'clip.set prop=opacity value=55'
 ```
 
-![FilmNoob Studio, default workspace](docs/shot-default.png)
+```json
+{"method":"engine.execute","params":{"command":"timeline.place",
+  "params":{"asset":12,"track":"Video 1","at":4.5}}}
+{"method":"ui.screenshot","params":{"path":"check.png","width":1600,"height":950}}
+```
 
-## What it is
+`--control 9886` serves that JSON channel next to the running editor, or on its
+own with `--headless`. Rules for agents live in [AGENTS.md](AGENTS.md); the
+protocol reference is [docs/control-protocol.md](docs/control-protocol.md).
 
-The product is a real, immediate-mode desktop application: every panel edits
-one shared project, every visible control changes that project, and undo/redo
-restores the actual data (not pixels). It is a single 8-region workspace in the
-spirit of professional NLEs — media discovery on the left, a program monitor in
-the middle, a context-sensitive inspector on the right, and a multi-track
-timeline across the bottom — with eight switchable workspaces on top.
+<br>
 
-### Media browser
-* Categories: Media, Audio, Text, Captions, Effects, Transitions, Filters,
-  Stickers, Templates — each with real, usable content (title presets, caption
-  styles, effect stacks, transition presets, stickers).
-* Grid and list views, search, type filters, sorting, thumbnails with duration
-  badges and waveforms, selection details strip, "Add to timeline".
-* Import PNG/BMP images and WAV audio from disk (a real decoder for both),
-  drag-and-drop onto the timeline, context menus, and a `Scan` action that walks
-  `~/Videos`, `~/Pictures` and `~/Music`.
-
-### Program monitor
-* Playback with transport (play/pause, frame step, jump to end), SMPTE
-  timecode, aspect-ratio aware canvas with checkerboard surround.
-* Direct on-canvas manipulation: move, scale, rotate, with a bounding box,
-  corner/rotate handles and snapping.
-* Quality selector (Full / Half / Quarter), safe margins and thirds, snapshot to
-  PNG, fullscreen mode, and a dual-preview workspace with SOURCE + PROGRAM.
-
-### Context-sensitive inspector
-The panel rewrites itself for the selection:
-
-| Selection | Sections |
-| --- | --- |
-| Video / image | Basic (timing, blend, opacity), Transform, Crop, Colour adjustment, Speed & time, Animation, Keyframes |
-| Text / caption | Text content, Font & style, Stroke/shadow/box, Position & animation |
-| Audio | Levels, Fades & timing, Cleanup & voice, Equaliser, Audio keyframes |
-| Nothing | Project settings, looks, hints |
-
-Every slider has a numeric field you can type into, a per-property keyframe
-diamond, and section-level Reset / Reset-all. Fonts, colours, alignment,
-tracking, line height, stroke, shadow and background are all live.
-
-### Timeline
-* Ruler with adaptive tick density, playhead scrubbing, markers.
-* Video / text / caption / audio tracks with thumbnails, film-strip separators,
-  waveforms, fades, keyframe diamonds and per-clip badges.
-* Track headers with lock, hide/mute, volume, rename (double-click) and an
-  options menu (add/move/delete track).
-* Trim handles on both clip edges, drag to move between tracks, snapping with
-  guide lines, ripple delete, split, duplicate, freeze frame, reverse, rotate,
-  mirror, crop, zoom in/out and fit-to-project.
-* Column-independent horizontal zoom/scroll and vertical track scrolling.
-
-### Colour, keyframes and audio
-* Exposure, brightness, contrast, saturation, temperature, tint, highlights,
-  shadows, sharpening, vignette, plus HSL and curve-style controls, before/after
-  toggle and look presets.
-* A diamond keyframe system with smooth interpolation on position, scale,
-  rotation, opacity, volume and every colour property.
-* Audio: volume, pan, fades, pitch, speed, denoise, voice effects, 5-band EQ,
-  track mixing and a synthesised demo soundtrack (no external audio files).
-
-### Export
-Presets for YouTube 1080p/4K, Shorts, Reels, TikTok, Square and a custom
-preset, plus resolution/fps/bitrate/quality controls, estimated size, progress,
-cancel and a saved preset list. Because the sandbox this was built in has no
-video encoder, the exporter writes a **lossless PNG frame sequence + WAV +
-`render.json` manifest** (documented below) — the frames are real renders of the
-project, not placeholders.
-
-![Export dialog](docs/shot-export.png)
-
-## Workspaces
-
-Eight layouts, each remembering its own panel proportions (persisted in
-`~/.config/filmnoob/settings.json`):
-
-1. **Default** — balanced editing
-2. **Media** — wide browser, compact inspector
-3. **Editing** — narrow browser, tall timeline
-4. **Vertical** — 9:16 short-form canvas
-5. **Timeline** — half the window is timeline
-6. **Colour** — colour tools expanded
-7. **Audio** — audio inspector, tall timeline
-8. **Dual preview** — source monitor next to the program monitor
-
-Switch with the workspace menu in the top bar or `Alt+1` … `Alt+8`. Splitters
-between panels are draggable and remembered per workspace.
-
-## Keyboard
-
-| Key | Action | Key | Action |
-| --- | --- | --- | --- |
-| `Space` | Play / pause | `F` | Fit preview |
-| `S` | Split at playhead | `+` / `-` | Timeline zoom |
-| `Del` | Delete clip | `Shift+Del` | Ripple delete |
-| `Ctrl+D` | Duplicate | `Ctrl+C/V` | Copy / paste |
-| `Ctrl+Z` | Undo | `Ctrl+Shift+Z` | Redo |
-| `Ctrl+K` | Add keyframe | `K` | Toggle keyframe |
-| `M` | Add marker | `B` | Freeze frame |
-| `R` | Rotate 90° | `N` | Toggle snapping |
-| `Ctrl+A` | Select all | `Ctrl+I` | Import media |
-| `Ctrl+S` | Save project | `Ctrl+E` | Export |
-| `Home` / `End` | Start / end | `Shift+←/→` | Jump one second |
-| `Alt+1…8` | Workspace | `?` | Shortcut sheet |
-
-![Keyboard shortcuts](docs/shot-shortcuts.png)
-
-## Building
-
-Only a Rust toolchain is required (1.70+):
+## Get started
 
 ```sh
 cargo build --release
-./target/release/filmnoob
+./target/release/filmnoob                      # native window (X11 / XWayland / XQuartz)
+./target/release/filmnoob --serve 8080         # the same editor in a browser
+./target/release/filmnoob --shot out.png 1600x950 export
+./target/release/filmnoob --selftest           # 13 checks, no display needed
 ```
 
-The native window talks the X11 core protocol directly, so it runs on any Xorg
-desktop and on macOS through XQuartz. If no display is available the binary
-tells you and offers the two headless options:
+There are no build dependencies beyond a stable Rust toolchain. If no display
+is available the binary says so and points at `--serve` and `--shot`.
 
-```sh
-./target/release/filmnoob --serve 8080
-# open http://localhost:8080 — the exact same editor, streamed over
-# a hand-written WebSocket (SHA-1 + base64 handshake, RLE frames)
-./target/release/filmnoob --shot shot.png 1920x1080 export
-```
+| Flag | What it does |
+| --- | --- |
+| `--serve [port]` | HTTP + WebSocket preview server (default 8080) |
+| `--control [port]` | JSON-lines control channel (default 9886) |
+| `--headless` | engine without a window, for control-channel use |
+| `--commands [--json]` | list the command registry |
+| `--exec '<cmd> k=v'` | run commands headlessly, repeatable |
+| `--render out.png --at 3.2 --size 1920x1080` | render one project frame |
+| `--export DIR` | export the sequence, then exit |
+| `--inspect` | print the project as JSON |
+| `--shot out.png [WxH] [scene]` | offscreen interface screenshot |
+| `--selftest` | the regression suite |
+| `--icons out.png` | the icon sheet |
 
-`--shot` scenes: `default`, `export`, `shortcuts`, `settings`, `layout1`…
-`layout8`, `empty`. `--icons out.png` renders the icon sheet for review.
+Screenshot scenes: `default`, `export`, `shortcuts`, `settings`, `layout1`…
+`layout8`, `empty`.
 
-### Tests
+<p align=center>
+  <img src="docs/images/dual-preview.png" alt="Dual preview workspace: a source monitor next to the program monitor" width="100%">
+</p>
 
-`--selftest` exercises the parts that are easy to get quietly wrong:
+<br>
 
-```
-ok   split creates a second clip
-ok   split halves the clip
-ok   undo restores the clip count
-ok   redo re-applies the split
-ok   keyframe is stored on the clip
-ok   undo after a keyframe keeps project valid
-ok   clicks select the clip under the cursor, track by track
-ok   project serialises and parses back
-ok   export writes PNG frames
-ok   exported frame decodes as an image
-10 passed, 0 failed
-```
+## Documentation
+
+| | |
+| --- | --- |
+| [docs/architecture.md](docs/architecture.md) | layers, design principles, the command system, render and export pipelines |
+| [docs/control-protocol.md](docs/control-protocol.md) | the JSON-lines control channel, method by method |
+| [docs/testing.md](docs/testing.md) | what `--selftest` proves, and the independent codec probes |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | build, house rules, adding a command |
+| [AGENTS.md](AGENTS.md) | how an agent should drive the editor |
+| [ROADMAP.md](ROADMAP.md) | what works, what is next, what is deliberately missing |
+| [docs/keyboard.md](docs/keyboard.md) | the full shortcut map |
+
+## Status
+
+FilmNoob is young and honest about it.
+
+- **Editing, colour, titles, audio mixing, export and the command surface work
+  today** and are covered by the self test.
+- **The delivery format is Motion JPEG in AVI.** It plays everywhere and is
+  written here from the specification, but it is not small. H.264 export is the
+  next big piece of work, not a configuration change.
+- **No audio output device** — mixdown yes, monitoring no.
+- **No hardware decoding, no GPU path, no project interchange formats.**
+- **One document at a time.**
+
+The full list, with the reasoning, is in [ROADMAP.md](ROADMAP.md).
 
 ## Architecture
 
-```
-src/
-  main.rs            entry point: native / --serve / --shot / --selftest
-  platform/
-    x11.rs           X11 core-protocol client (setup, PutImage, events, keymap)
-    web.rs           single-threaded HTTP + WebSocket preview server
-    headless.rs      offscreen screenshots, icon sheet, self test
-  render/canvas.rs   software rasteriser: rects, gradients, strokes, text, blits
-  font.rs            TrueType parser, glyph cache, quadratic flattening, kerning
-  io/
-    png.rs           PNG encode (LZ77 + fixed-Huffman deflate) and decode
-    wav.rs           WAV reader/writer, PCM mixing
-    json.rs          minimal JSON parser/writer (projects, settings)
-    settings.rs      persisted preferences and per-workspace sizes
-  model.rs           Project / Track / Clip / keyframes / filters / text / audio
-  engine.rs          scene synthesis, filters, text layers, compositing,
-                     thumbnails, audio synthesis and mixing
-  ui/                theme, icons, widget set, top bar, browser, preview,
-                     inspector, timeline, overlays, export dialog
-  app.rs             application state, commands, undo/redo, persistence
+```text
+ L4  front ends   main.rs · cli.rs · platform/{x11,web,control,headless}.rs
+ L3  interface    ui/{topbar,browser,preview,inspector,timeline,overlays,export}.rs
+ L2  engine       app.rs · commands.rs · engine.rs
+ L1  model        model.rs · io/settings.rs
+ L0  foundation   render/canvas.rs · font.rs · io/{png,jpeg,avi,wav,json}.rs · util.rs
 ```
 
-Rendering is immediate mode: each frame starts from a fresh canvas, panels
-return string commands (`"split"`, `"blend:3"`, …) to `App::dispatch`, which
-mutates the single project and pushes undo snapshots. Text is drawn by an
-embedded DejaVu TrueType engine, so labels stay crisp at every size without a
-font cache on disk.
+Dependencies point downwards only, and nothing below the front ends knows that
+a window exists. Rendering is immediate mode: draw, read input, dispatch an
+action, mutate one project, push one undo snapshot.
 
-### Export format
+<br>
 
-```
-<name>/frame_00000.png …   lossless RGBA frames at the chosen resolution
-<name>/audio.wav           48 kHz stereo mix (optional)
-<name>/render.json         width, height, fps, frame count, encoder
-```
+## Credits and licence
 
-## Third-party assets
-
-The three embedded fonts (`assets/fonts/DejaVuSans.ttf`,
-`DejaVuSans-Bold.ttf`, `DejaVuSansMono.ttf`) are DejaVu fonts, whose
-redistribution is permitted under the Bitstream Vera Fonts Copyright and the
-DejaVu public-domain additions. See <https://dejavu-fonts.github.io/License.html>;
-the fonts are used unmodified. All artwork in the demo project is generated
-procedurally by `engine.rs`, so no stock footage or sample audio is bundled.
-
-Application code is Apache-2.0 (see `LICENSE`).
+Application code is Apache-2.0 (see [LICENSE](LICENSE)). The three embedded
+fonts (`assets/fonts/DejaVuSans*.ttf`) are DejaVu fonts, used unmodified under
+the Bitstream Vera Fonts Copyright and the DejaVu public-domain additions — see
+<https://dejavu-fonts.github.io/License.html>. All demo artwork and audio is
+generated procedurally by `src/engine.rs`, so no stock media is bundled.

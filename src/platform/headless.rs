@@ -209,6 +209,9 @@ pub fn selftest() -> bool {
     app.export.dir = dir.to_string_lossy().to_string();
     app.export.filename = "frames".into();
     app.export.res = 5; // 854x480
+    app.export.out_w = 854;
+    app.export.out_h = 480;
+    app.export.format = 1; // PNG sequence (the AVI path is checked separately)
     app.export.fps = 4.0;
     app.export.audio = false;
     // keep the render short: only the first two seconds matter for the check
@@ -242,6 +245,70 @@ pub fn selftest() -> bool {
     let _ = (sz, head);
     check("exported frame decodes as an image", img_ok);
     let _ = std::fs::remove_dir_all(&dir);
+
+    // ---- command registry
+    let cmds = crate::commands::COMMANDS.len();
+    let cmd_ok = crate::commands::execute_line(&mut app, "playhead.seek at=2.0").is_ok()
+        && (app.playhead - 2.0).abs() < 1e-6
+        && crate::commands::execute_line(&mut app, "no.such.command").is_err()
+        && crate::commands::execute_line(&mut app, "project.setFps fps=30").is_ok();
+    app.selected = None;
+    let cmd_ok = cmd_ok && crate::commands::execute_line(&mut app, "timeline.split").is_err();
+    check(&format!("command registry runs and rejects ({} commands)", cmds), cmd_ok);
+
+    // ---- JPEG encoder
+    let mut probe = vec![0u8; 64 * 48 * 4];
+    for y in 0..48 {
+        for x in 0..64 {
+            let i = (y * 64 + x) * 4;
+            probe[i] = (x * 4) as u8;
+            probe[i + 1] = (y * 5) as u8;
+            probe[i + 2] = if (x / 8 + y / 8) % 2 == 0 { 220 } else { 30 };
+            probe[i + 3] = 255;
+        }
+    }
+    let jpg = crate::io::jpeg::encode_rgba(64, 48, &probe, 85.0);
+    let starts_ok = jpg.starts_with(&[0xFF, 0xD8]) && jpg.ends_with(&[0xFF, 0xD9]);
+    let has_sof = jpg.windows(2).any(|w| w == [0xFF, 0xC0]);
+    let has_dht = jpg.windows(2).filter(|w| *w == [0xFF, 0xC4]).count() == 4;
+    check(
+        "JPEG encoder writes SOI/SOF0/DHT/EOI",
+        starts_ok && has_sof && has_dht && jpg.len() > 400,
+    );
+
+    // ---- AVI muxer
+    let avi_dir = std::path::Path::new("/tmp/filmnoob-selftest-avi");
+    let _ = std::fs::create_dir_all(avi_dir);
+    let avi_path = avi_dir.join("clip.avi");
+    let mut wtr = crate::io::avi::AviWriter::create(
+        &avi_path,
+        64,
+        48,
+        30.0,
+        Some(crate::io::avi::AudioSpec { sample_rate: 48000, channels: 2, bits: 16 }),
+    )
+    .expect("avi writer");
+    for f in 0..8 {
+        let mut frame = probe.clone();
+        frame[0] = (f * 30) as u8;
+        let j = crate::io::jpeg::encode_rgba(64, 48, &frame, 80.0);
+        wtr.video(&j).expect("video chunk");
+        wtr.audio(&vec![0u8; 48000 * 4 / 30]).expect("audio chunk");
+    }
+    wtr.finish().expect("avi finish");
+    let avi_info = crate::io::avi::inspect(&avi_path);
+    let avi_ok = avi_info
+        .map(|i| {
+            println!(
+                "  .. avi {}x{} @{} fps, {} frames, audio {}, {} chunks",
+                i.width, i.height, i.fps, i.frames, i.audio, i.chunks
+            );
+            i.frames == 8 && i.width == 64 && i.height == 48 && i.fps == 30 && i.audio && i.chunks == 16
+        })
+        .unwrap_or(false);
+    let avi_size = std::fs::metadata(&avi_path).map(|m| m.len()).unwrap_or(0);
+    check(&format!("AVI muxer writes a well-formed file ({} bytes)", avi_size), avi_ok);
+    let _ = std::fs::remove_dir_all(avi_dir);
 
     println!("\n{} passed, {} failed", pass, fail);
     fail == 0

@@ -517,6 +517,19 @@ pub enum ClipKind {
 }
 
 impl ClipKind {
+    pub fn label(&self) -> &'static str {
+        match self {
+            ClipKind::Video => "video",
+            ClipKind::Image => "image",
+            ClipKind::Text => "text",
+            ClipKind::Caption => "caption",
+            ClipKind::Audio => "audio",
+            ClipKind::Adjustment => "adjustment",
+            ClipKind::Sticker => "sticker",
+            ClipKind::Shape => "shape",
+        }
+    }
+
     pub fn is_visual(&self) -> bool {
         !matches!(self, ClipKind::Audio)
     }

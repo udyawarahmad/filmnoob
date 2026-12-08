@@ -100,7 +100,7 @@ pub fn draw(app: &mut App) {
     ry += 38.0;
     // format
     app.ui.text_left_center(right.x, ry + 15.0, fs::SMALL, t.text_dim, "Format");
-    let formats = ["PNG sequence + WAV", "PNG sequence", "WAV audio only"];
+    let formats = ["AVI · MJPEG + PCM", "PNG sequence", "WAV audio only"];
     let fr = Rect::new(field_x, ry, field_w, 30.0);
     if app.ui.dropdown(
         "exp-format",
@@ -113,6 +113,27 @@ pub fn draw(app: &mut App) {
             .collect(),
         220.0,
     ) {}
+    ry += 38.0;
+    // range
+    app.ui.text_left_center(right.x, ry + 15.0, fs::SMALL, t.text_dim, "Range");
+    let range_labels = ["Entire sequence", "Playhead → end", "Custom"];
+    let rrng = Rect::new(field_x, ry, field_w * 0.56, 30.0);
+    if app.ui.dropdown(
+        "exp-range",
+        rrng,
+        range_labels[app.export.range_mode.min(2)],
+        range_labels
+            .iter()
+            .enumerate()
+            .map(|(i, l)| MenuItem::new(l).act(&format!("exprange:{}", i)).checked(i == app.export.range_mode))
+            .collect(),
+        180.0,
+    ) {}
+    let dur = app.project.duration();
+    let (rfrom, rto) = app.export_range();
+    let range_note = format!("{} → {}", crate::util::timecode(rfrom, app.project.fps), crate::util::timecode(rto, app.project.fps));
+    app.ui.text_left_center(rrng.right() + 12.0, ry + 15.0, fs::TINY, t.text_mute, &range_note);
+    let _ = dur;
     ry += 38.0;
     // resolution
     app.ui.text_left_center(right.x, ry + 15.0, fs::SMALL, t.text_dim, "Resolution");
@@ -171,7 +192,8 @@ pub fn draw(app: &mut App) {
     ry += 30.0;
     // estimate
     let est = app.estimated_size();
-    let frames = (app.project.duration() * app.export.fps).ceil().max(1.0);
+    let (rf, rt) = app.export_range();
+    let frames = ((rt - rf) * app.export.fps).ceil().max(1.0);
     let info = format!(
         "{} frames · {} · est. {}",
         frames as u64,
@@ -180,7 +202,12 @@ pub fn draw(app: &mut App) {
     );
     app.ui.text_left_center(right.x, ry, fs::TINY, t.text_mute, &info);
     ry += 18.0;
-    app.ui.text_left_center(right.x, ry, fs::TINY, t.text_mute, "Encoded as a lossless PNG image sequence + 16-bit WAV");
+    let note = match app.export.format {
+        0 => "MJPEG video + 16-bit PCM audio in one .avi file — frame output is real video",
+        1 => "Lossless PNG image sequence + 16-bit WAV sidecar",
+        _ => "16-bit WAV audio mixdown only",
+    };
+    app.ui.text_left_center(right.x, ry, fs::TINY, t.text_mute, note);
 
     // ---- footer / progress
     let footer = Rect::new(r.x + 24.0, r.bottom() - 62.0, r.w - 48.0, 42.0);

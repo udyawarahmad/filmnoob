@@ -172,6 +172,8 @@ pub struct ExportState {
     pub bitrate: f32,
     pub quality: f32,
     pub range_mode: usize,
+    pub range_start: f64,
+    pub range_end: f64,
     pub audio: bool,
     pub running: bool,
     pub progress: f32,
@@ -199,6 +201,8 @@ impl Default for ExportState {
             bitrate: 12.0,
             quality: 85.0,
             range_mode: 0,
+            range_start: 0.0,
+            range_end: 0.0,
             audio: true,
             running: false,
             progress: 0.0,
@@ -268,10 +272,13 @@ pub struct App {
     pub export_sequence: Option<ActiveExport>,
     pub window_title_dirty: bool,
     pub thumbs: std::collections::HashMap<Id, Rc<Image>>,
+    /// JSON-lines control channel, when `--control PORT` was passed.
+    pub control: Option<crate::platform::control::Link>,
 }
 
 pub struct ActiveExport {
     pub path: PathBuf,
+    pub start_t: f64,
     pub next_frame: u64,
     pub total_frames: u64,
     pub w: u32,
@@ -280,6 +287,8 @@ pub struct ActiveExport {
     pub started: f64,
     pub audio_done: bool,
     pub kind: usize,
+    pub writer: Option<crate::io::avi::AviWriter>,
+    pub quality: f32,
 }
 
 impl App {
@@ -323,6 +332,7 @@ impl App {
             export_sequence: None,
             window_title_dirty: false,
             thumbs: std::collections::HashMap::new(),
+            control: None,
         };
         app.timeline.snap = app.settings.snap;
         if demo {
@@ -986,24 +996,19 @@ impl App {
         self.export.fps = self.project.fps;
     }
 
-    pub fn export_resolution(&self) -> (u32, u32) {
-        if self.export.res == 0 {
-            self.preset_dims()
-        } else {
-            match self.export.res {
-                1 => (3840, 2160),
-                2 => (2560, 1440),
-                3 => (1920, 1080),
-                4 => (1280, 720),
-                5 => (854, 480),
-                _ => self.preset_dims(),
-            }
-        }
-    }
-
     fn preset_dims(&self) -> (u32, u32) {
         let p = &self.export.presets[self.export.preset.min(self.export.presets.len() - 1)];
         (p.w, p.h)
+    }
+
+    pub fn export_resolution(&self) -> (u32, u32) {
+        // out_w/out_h always hold the effective size; the preset and the
+        // resolution ladder are shortcuts that write into them.
+        if self.export.out_w > 0 && self.export.out_h > 0 {
+            (self.export.out_w, self.export.out_h)
+        } else {
+            self.preset_dims()
+        }
     }
 
     pub fn estimated_size(&self) -> f64 {
@@ -1013,6 +1018,34 @@ impl App {
         let per_frame = (w as f64 * h as f64) * 0.55 * (0.4 + self.export.quality as f64 / 140.0);
         let audio = if self.export.audio { dur * self.export.bitrate as f64 * 128.0 } else { 0.0 };
         frames * per_frame + audio
+    }
+
+    /// The time range the exporter will render: `(from, to)`.
+    pub fn export_range(&self) -> (f64, f64) {
+        let total = self.project.duration();
+        let from = self.export.range_start.max(0.0).min(total);
+        let to = if self.export.range_end > from {
+            self.export.range_end.min(total)
+        } else {
+            total
+        };
+        (from, to.max(from + 1.0 / self.export.fps.max(1.0)))
+    }
+
+    pub fn export_summary(&self) -> String {
+        let (from, to) = self.export_range();
+        let (w, h) = self.export_resolution();
+        format!(
+            "{} · {}×{} @ {:.0}fps · {:.1}s → {:.1}s · q{:.0} · {}",
+            ["AVI · MJPEG", "PNG sequence", "WAV audio"][self.export.format.min(2)],
+            w,
+            h,
+            self.export.fps,
+            from,
+            to,
+            self.export.quality,
+            if self.export.audio { "with audio" } else { "no audio" }
+        )
     }
 
     pub fn start_export(&mut self) {
@@ -1027,8 +1060,8 @@ impl App {
         } else {
             self.export.filename.trim().to_string()
         };
-        let dur = self.project.duration();
-        let total = (dur * self.export.fps).ceil().max(1.0) as u64;
+        let (from, to) = self.export_range();
+        let total = ((to - from) * self.export.fps).ceil().max(1.0) as u64;
         self.export.running = true;
         self.export.done = false;
         self.export.cancel = false;
@@ -1037,8 +1070,28 @@ impl App {
         self.export.progress = 0.0;
         self.export.out_w = w;
         self.export.out_h = h;
+        let mut writer = None;
+        if self.export.format == 0 {
+            let file = dir.join(format!("{}.avi", name));
+            let audio = if self.export.audio {
+                Some(crate::io::avi::AudioSpec { sample_rate: 48000, channels: 2, bits: 16 })
+            } else {
+                None
+            };
+            match crate::io::avi::AviWriter::create(&file, w, h, self.export.fps, audio) {
+                Ok(w2) => {
+                    writer = Some(w2);
+                    self.export.log = format!("Encoding {} frames → {}", total, file.display());
+                }
+                Err(e) => {
+                    self.export.log = format!("AVI writer failed ({}), writing PNG frames instead", e);
+                    self.export.format = 1;
+                }
+            }
+        }
         self.export_sequence = Some(ActiveExport {
             path: dir.join(name),
+            start_t: from,
             next_frame: 0,
             total_frames: total,
             w,
@@ -1047,8 +1100,12 @@ impl App {
             started: self.time,
             audio_done: false,
             kind: self.export.format,
+            writer,
+            quality: self.export.quality,
         });
-        self.export.log = format!("Rendering {} frames at {}×{} · {:.0} fps", total, w, h, self.export.fps);
+        if self.export.format != 0 {
+            self.export.log = format!("Rendering {} frames at {}×{} · {:.0} fps", total, w, h, self.export.fps);
+        }
         self.toast("Export started");
     }
 
@@ -1065,46 +1122,96 @@ impl App {
         let mut finished = false;
         if let Some(mut seq) = self.export_sequence.take() {
             if self.export.cancel {
+                if let Some(w) = seq.writer.take() {
+                    let _ = w.finish();
+                }
                 self.export.running = false;
                 return;
             }
+            // keep the UI responsive: a couple of frames per tick, fewer when
+            // the frames are large and JPEG encoding is the bottleneck
             let budget = if seq.w >= 3000 { 1 } else { 2 };
             for _ in 0..budget {
                 if seq.next_frame >= seq.total_frames {
                     finished = true;
                     break;
                 }
-                let t = seq.next_frame as f64 / seq.fps;
+                let t = seq.start_t + seq.next_frame as f64 / seq.fps;
                 let img = engine::render_frame(&self.project, &mut self.ui.te, t, seq.w as usize, seq.h as usize);
-                let dir = seq.path.clone();
-                let _ = std::fs::create_dir_all(&dir);
-                let file = dir.join(format!("frame_{:05}.png", seq.next_frame));
-                let _ = png::save_png(&file, seq.w as usize, seq.h as usize, &img.rgba);
+                if let Some(writer) = seq.writer.as_mut() {
+                    let jpg = crate::io::jpeg::encode_rgba(
+                        seq.w as usize,
+                        seq.h as usize,
+                        &img.rgba,
+                        seq.quality,
+                    );
+                    let _ = writer.video(&jpg);
+                    if self.export.audio {
+                        let t1 = t + 1.0 / seq.fps;
+                        let mix = engine::mix_audio(&self.project, 48000, t, t1);
+                        let pcm = f32_to_pcm16(&mix);
+                        let _ = writer.audio(&pcm);
+                    }
+                } else {
+                    let dir = seq.path.clone();
+                    let _ = std::fs::create_dir_all(&dir);
+                    let file = dir.join(format!("frame_{:05}.png", seq.next_frame));
+                    let _ = png::save_png(&file, seq.w as usize, seq.h as usize, &img.rgba);
+                }
                 seq.next_frame += 1;
             }
             if finished {
-                if self.export.audio {
-                    let samples = engine::mix_audio(&self.project, 48000, 0.0, self.project.duration());
-                    let _ = wav::write_wav(&seq.path.join("audio.wav"), 48000, 2, &samples);
+                let mut avi_path: Option<PathBuf> = None;
+                let mut frames = seq.total_frames;
+                if let Some(w) = seq.writer.take() {
+                    frames = w.frame_count() as u64;
+                    avi_path = Some(seq.path.with_extension("avi"));
+                    let _ = w.finish();
+                    self.export.log = format!(
+                        "Done · {} · {} frames in {}",
+                        crate::util::fmt_bytes(std::fs::metadata(avi_path.as_ref().unwrap()).map(|m| m.len() as f64).unwrap_or(0.0)),
+                        frames,
+                        seq.path.display()
+                    );
                 }
-                // write a manifest so the render can be inspected/re-assembled
+                if self.export.format != 0 {
+                    // PNG sequence and/or audio sidecars
+                    if self.export.audio || self.export.format == 2 {
+                        let (from, to) = (self.export_range().0, self.export_range().1);
+                        let samples = engine::mix_audio(&self.project, 48000, from, to);
+                        let _ = wav::write_wav(&seq.path.join("audio.wav"), 48000, 2, &samples);
+                    }
+                    self.export.log = format!(
+                        "Done · {} frames + audio in {}",
+                        frames,
+                        seq.path.display()
+                    );
+                }
+                // manifest so the render can be inspected or re-assembled
                 let mut j = json::Json::obj();
                 j.set("project", json::Json::s(&self.project.name));
                 j.set("width", json::Json::f(seq.w as f64));
                 j.set("height", json::Json::f(seq.h as f64));
                 j.set("fps", json::Json::f(seq.fps));
-                j.set("frames", json::Json::f(seq.total_frames as f64));
-                j.set("audio", json::Json::s(if self.export.audio { "audio.wav" } else { "" }));
-                j.set("encoder", json::Json::s("FilmNoob Studio PNG sequence"));
-                let _ = json::write(&seq.path.join("render.json"), &j);
+                j.set("frames", json::Json::f(frames as f64));
+                j.set("start", json::Json::f(seq.start_t));
+                j.set("audio", json::Json::b(self.export.audio));
+                j.set(
+                    "container",
+                    json::Json::s(if avi_path.is_some() { "AVI (MJPEG + PCM)" } else { "PNG sequence" }),
+                );
+                j.set("encoder", json::Json::s("FilmNoob Studio 0.1 — own JPEG encoder and AVI muxer"));
+                j.set("quality", json::Json::f(seq.quality as f64));
+                let manifest = if avi_path.is_some() {
+                    seq.path.with_extension("json")
+                } else {
+                    seq.path.join("render.json")
+                };
+                let _ = json::write(&manifest, &j);
                 self.export.running = false;
                 self.export.done = true;
                 self.export.progress = 1.0;
-                self.export.log = format!(
-                    "Done · {} frames + audio in {}",
-                    seq.total_frames,
-                    seq.path.display()
-                );
+                self.export.frame = frames;
                 self.toast("Export complete");
             } else {
                 self.export.frame = seq.next_frame;
@@ -1118,7 +1225,7 @@ impl App {
     // ----------------------------------------------------------- project io
 
     pub fn save_project(&mut self) {
-        let path = crate::io::settings::config_dir().join("project.json");
+        let path = self.project_file();
         let j = project_to_json(&self.project);
         match json::write(&path, &j) {
             Ok(_) => {
@@ -1129,8 +1236,42 @@ impl App {
         }
     }
 
+    /// Where `Ctrl+S` writes: an explicit path if one was set on the command
+    /// line or loaded from a file, otherwise the default config location.
+    pub fn project_file(&self) -> PathBuf {
+        if !self.settings.last_project.trim().is_empty() {
+            return PathBuf::from(&self.settings.last_project);
+        }
+        crate::io::settings::config_dir().join("project.json")
+    }
+
+    pub fn save_project_to(&mut self, path: &std::path::Path) -> bool {
+        let j = project_to_json(&self.project);
+        match json::write(path, &j) {
+            Ok(_) => {
+                self.dirty = false;
+                self.settings.last_project = path.to_string_lossy().to_string();
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    pub fn load_project_from(&mut self, path: &std::path::Path) -> bool {
+        if let Some(j) = json::read(path) {
+            if let Some(p) = project_from_json(&j) {
+                self.project = p;
+                self.history = History::default();
+                self.settings.last_project = path.to_string_lossy().to_string();
+                self.invalidate_preview();
+                return true;
+            }
+        }
+        false
+    }
+
     pub fn load_project(&mut self) -> bool {
-        let path = crate::io::settings::config_dir().join("project.json");
+        let path = self.project_file();
         if let Some(j) = json::read(&path) {
             if let Some(p) = project_from_json(&j) {
                 self.project = p;
@@ -1183,6 +1324,33 @@ impl App {
         } else {
             self.toast("No supported media found (PNG, BMP, WAV)");
         }
+    }
+
+    /// Imports a single file into the bin and returns its asset id.
+    pub fn import_file(&mut self, path: &std::path::Path) -> Option<Id> {
+        let asset = asset_from_file(&self.project, path)?;
+        let id = asset.id;
+        self.push_undo();
+        self.project.assets.push(asset);
+        self.invalidate_preview();
+        self.toast(&format!("Imported {}", path.file_name()?.to_string_lossy()));
+        Some(id)
+    }
+
+    /// Renders the interface offscreen and writes it as a PNG. Used by
+    /// `ui.screenshot` so agents and scripts can look at the editor.
+    pub fn screenshot_to(&mut self, path: &str, w: usize, h: usize) -> Result<String, String> {
+        self.ui.c.resize(w as i32, h as i32);
+        self.ui.input.win_w = w as f32;
+        self.ui.input.win_h = h as f32;
+        for _ in 0..2 {
+            self.ui.c.clear(self.ui.theme.bg);
+            self.ui.st.modal_hover = false;
+            self.draw();
+        }
+        crate::io::png::save_png(std::path::Path::new(path), self.ui.c.w as usize, self.ui.c.h as usize, &self.ui.c.px)
+            .map_err(|e| format!("write failed: {}", e))?;
+        Ok(format!("{} ({}×{})", path, w, h))
     }
 
     pub fn scan_media_folders(&mut self) {
@@ -1504,8 +1672,77 @@ impl App {
 
     /// One full application frame.
     pub fn frame(&mut self) {
+        self.pump_control();
         self.ui.begin_frame(self.ui.input.clone());
         self.step();
+    }
+
+    /// Drains queued control-channel requests and answers them.
+    pub fn pump_control(&mut self) {
+        let mut pending = Vec::new();
+        if let Some(link) = &self.control {
+            while let Ok(req) = link.rx.try_recv() {
+                pending.push(req);
+            }
+        }
+        for req in pending {
+            let reply = self.control_request(&req.line);
+            let _ = req.reply.send(reply);
+        }
+    }
+
+    fn control_request(&mut self, line: &str) -> String {
+        use crate::platform::control::{reply_err, reply_ok};
+        let req = match crate::io::json::Json::parse(line) {
+            Some(j) => j,
+            None => return reply_err("invalid JSON"),
+        };
+        let method = req.get("method").map(|v| v.as_str().to_string()).unwrap_or_default();
+        let params = req.get("params").cloned().unwrap_or_else(crate::io::json::Json::obj);
+        match method.as_str() {
+            "engine.execute" => {
+                let id = params
+                    .get("command")
+                    .or_else(|| params.get("id"))
+                    .map(|v| v.as_str().to_string());
+                let id = match id {
+                    Some(v) => v,
+                    None => return reply_err("missing command id"),
+                };
+                let args = params
+                    .get("params")
+                    .or_else(|| params.get("args"))
+                    .cloned()
+                    .unwrap_or_else(crate::io::json::Json::obj);
+                match crate::commands::execute(self, &id, args) {
+                    Ok(msg) => reply_ok(crate::io::json::Json::s(&msg)),
+                    Err(e) => reply_err(&e),
+                }
+            }
+            "engine.executeLine" => {
+                let l = params.get("line").map(|v| v.as_str().to_string()).unwrap_or_default();
+                match crate::commands::execute_line(self, &l) {
+                    Ok(msg) => reply_ok(crate::io::json::Json::s(&msg)),
+                    Err(e) => reply_err(&e),
+                }
+            }
+            "engine.list" => reply_ok(crate::commands::catalogue()),
+            "engine.summary" | "project.summary" => reply_ok(crate::commands::summary(self)),
+            "ui.screenshot" => {
+                let path = params.get("path").map(|v| v.as_str().to_string()).unwrap_or_else(|| "frame.png".into());
+                let w = params.get("width").map(|v| v.as_i64()).unwrap_or(1600).clamp(320, 4096) as usize;
+                let h = params.get("height").map(|v| v.as_i64()).unwrap_or(950).clamp(240, 4096) as usize;
+                match self.screenshot_to(&path, w, h) {
+                    Ok(msg) => reply_ok(crate::io::json::Json::s(&msg)),
+                    Err(e) => reply_err(&e),
+                }
+            }
+            "app.quit" => {
+                self.exit = true;
+                reply_ok(crate::io::json::Json::s("bye"))
+            }
+            other => reply_err(&format!("unknown method `{}`", other)),
+        }
     }
 
     /// Everything a frame does *after* input has been latched. Split out so an
@@ -1804,6 +2041,16 @@ fn asset_from_file(project: &Project, path: &std::path::Path) -> Option<Asset> {
         }
         _ => None,
     }
+}
+
+/// Converts the engine's interleaved f32 mix to 16-bit PCM, clipping safely.
+fn f32_to_pcm16(samples: &[f32]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(samples.len() * 2);
+    for &s in samples {
+        let v = (s.clamp(-1.0, 1.0) * 32767.0) as i16;
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out
 }
 
 // ------------------------------------------------------------ serialisation
@@ -2381,9 +2628,39 @@ impl App {
                     self.export.format = i.min(2);
                 }
             }
+            "exprange" => {
+                if let Ok(i) = arg.parse::<usize>() {
+                    self.export.range_mode = i.min(2);
+                    match self.export.range_mode {
+                        0 => {
+                            self.export.range_start = 0.0;
+                            self.export.range_end = 0.0;
+                        }
+                        1 => {
+                            self.export.range_start = self.playhead;
+                            self.export.range_end = 0.0;
+                        }
+                        _ => {
+                            if self.export.range_end <= self.export.range_start {
+                                self.export.range_end = self.project.duration();
+                            }
+                        }
+                    }
+                }
+            }
             "expres" => {
                 if let Ok(i) = arg.parse::<usize>() {
                     self.export.res = i.min(5);
+                    let (w, h) = match self.export.res {
+                        0 => self.preset_dims(),
+                        1 => (3840, 2160),
+                        2 => (2560, 1440),
+                        3 => (1920, 1080),
+                        4 => (1280, 720),
+                        _ => (854, 480),
+                    };
+                    self.export.out_w = w;
+                    self.export.out_h = h;
                 }
             }
             "expfps" => {
