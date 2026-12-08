@@ -11,7 +11,7 @@
   <img alt="Pure Rust" src="https://img.shields.io/badge/pure-Rust-8b5cf6?style=flat-square&logo=rust&logoColor=white">
   <img alt="Zero dependencies" src="https://img.shields.io/badge/dependencies-none-6a3fd6?style=flat-square">
   <img alt="License Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-8b5cf6?style=flat-square">
-  <img alt="Self test 20/20" src="https://img.shields.io/badge/selftest-15%2F15-35c48b?style=flat-square">
+  <img alt="Self test 21/21" src="https://img.shields.io/badge/selftest-21%2F21-35c48b?style=flat-square">
 </p>
 
 <p align=center>
@@ -226,7 +226,7 @@ cargo build --release
 ./target/release/filmnoob                      # native window (X11 / XWayland / XQuartz)
 ./target/release/filmnoob --serve 8080         # the same editor in a browser
 ./target/release/filmnoob --shot out.png 1600x950 export
-./target/release/filmnoob --selftest           # 20 checks, no display needed
+./target/release/filmnoob --selftest           # 21 checks, no display needed
 ```
 
 There are no build dependencies beyond a stable Rust toolchain. If no display
@@ -276,14 +276,19 @@ Screenshot scenes: `default`, `export`, `shortcuts`, `settings`, `layout1`…
 
 FilmNoob is young and honest about it.
 
-- **Editing, colour, scopes, titles, audio mixing, EDL interchange, export and
-  the command surface work today** and are covered by the self test.
+- **Editing, colour, scopes, titles, audio mixing, loudness, EDL and FCP7
+  interchange, video import, export and the command surface work today** and are
+  covered by the self test.
 - **The delivery format is Motion JPEG in AVI.** It plays everywhere and is
   written here from the specification, but it is not small. H.264 export is the
   next big piece of work, not a configuration change.
+- **Import is MJPEG AVI only.** Your phone's H.264 does not open yet; that is
+  an encoder-sized project of its own.
 - **No audio output device** — mixdown and metering yes, monitoring no.
-- **No hardware decoding, no GPU path, no project interchange formats.**
-- **One document at a time.**
+- **No GPU path, no AAF/OTIO, one document at a time.**
+- **Speed is honest but modest:** a 1080p frame composites in roughly 0.2 s on
+  one core, so an export is slower than real time. The compositor is written
+  for clarity first.
 
 The full list, with the reasoning, is in [ROADMAP.md](ROADMAP.md).
 
