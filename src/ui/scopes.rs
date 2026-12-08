@@ -52,13 +52,13 @@ pub fn draw(app: &mut App, r: Rect, kind: usize) {
     let t = app.ui.theme.clone();
     app.ui.c.fill_rect(r, Color::hex(0x0E1013));
     app.ui.c.fill_rect(Rect::new(r.x, r.y, r.w, 24.0), t.panel_alt);
-    let title = ["Waveform", "RGB parade", "Vectorscope", "Loudness"][kind.min(3)];
+    let title = ["Waveform", "RGB parade", "Vectorscope", "Loudness", "Histogram"][kind.min(4)];
     app.ui.text_left_center(r.x + 10.0, r.y + 12.0, fs::TINY, t.text_dim, title);
     let dots = app
         .ui
         .chip(&format!("scope-{}", kind), Rect::new(r.right() - 78.0, r.y + 3.0, 70.0, 18.0), "cycle", false);
     if dots {
-        app.scope_kind = (app.scope_kind + 1) % 4;
+        app.scope_kind = (app.scope_kind + 1) % 5;
     }
     let body = Rect::new(r.x + 6.0, r.y + 28.0, r.w - 12.0, r.h - 34.0);
     if body.w < 40.0 || body.h < 40.0 {
@@ -69,12 +69,99 @@ pub fn draw(app: &mut App, r: Rect, kind: usize) {
         return;
     };
 
-    match kind.min(3) {
+    match kind.min(4) {
         0 => waveform(app, body, &s, &t),
         1 => parade(app, body, &s),
         2 => vectorscope(app, body, &s, &t),
-        _ => meters(app, body, &t),
+        3 => meters(app, body, &t),
+        _ => histogram(app, body, &t),
     }
+}
+
+/// RGB histogram with a luma outline, log-scaled, plus clipping indicators.
+fn histogram(app: &mut App, r: Rect, t: &crate::ui::theme::Theme) {
+    let img = app.preview_frame(320, 180);
+    if img.w == 0 || img.h == 0 {
+        return;
+    }
+    let mut bins = [[0u32; 256]; 3];
+    let mut luma = [0u32; 256];
+    let mut total = 0u32;
+    for py in 0..img.h {
+        for px in 0..img.w {
+            let i = (py * img.w + px) * 4;
+            let (rr, gg, bb) = (img.rgba[i], img.rgba[i + 1], img.rgba[i + 2]);
+            bins[0][rr as usize] += 1;
+            bins[1][gg as usize] += 1;
+            bins[2][bb as usize] += 1;
+            let l = (0.299 * rr as f32 + 0.587 * gg as f32 + 0.114 * bb as f32) as usize;
+            luma[l.min(255)] += 1;
+            total += 1;
+        }
+    }
+    let mut peak = 1u32;
+    for ch in 0..3 {
+        for v in bins[ch] {
+            peak = peak.max(v);
+        }
+    }
+    let top = peak as f32;
+    let plot = Rect::new(r.x + 10.0, r.y + 34.0, (r.w - 20.0).max(20.0), (r.h - 58.0).max(30.0));
+
+    // graticule: quarter stops in code value
+    for k in 0..=4 {
+        let x = plot.x + plot.w * (k as f32 / 4.0);
+        app.ui.c.fill_rect(Rect::new(x, plot.y, 1.0, plot.h), t.border_soft.fade(0.5));
+    }
+    // Channels: a soft fill plus a bright edge, so overlapping ranges read as
+    // three curves rather than one white blob.
+    let colors = [Color::hex(0xE4574E), Color::hex(0x57D08A), Color::hex(0x5A8CE8)];
+    let scale = |v: u32| (v as f32 / top).sqrt().min(1.0);
+    for ch in 0..3 {
+        let step = plot.w / 256.0;
+        let mut prev: Option<(f32, f32)> = None;
+        for (i, v) in bins[ch].iter().enumerate() {
+            let x = plot.x + step * i as f32 + step * 0.5;
+            let h = if *v > 0 { (plot.h * scale(*v)).max(1.0) } else { 0.0 };
+            let y = plot.bottom() - h;
+            app.ui.c.fill_rect(
+                Rect::new(x - step * 0.5, y, step.max(1.0), h),
+                colors[ch].fade(0.18),
+            );
+            if let Some(p) = prev {
+                app.ui.c.line(p.0, p.1, x, y, 1.5, colors[ch].fade(0.9));
+            }
+            prev = Some((x, y));
+        }
+    }
+    // luma outline, hairline
+    let mut prev = (plot.x, plot.bottom());
+    for (i, v) in luma.iter().enumerate() {
+        let x = plot.x + plot.w * (i as f32 / 255.0);
+        let y = plot.bottom() - plot.h * scale(*v);
+        app.ui.c.line(prev.0, prev.1, x, y, 1.0, t.text.fade(0.30));
+        prev = (x, y);
+    }
+    // clipping stats
+    let clip = |bins: &[u32; 256]| {
+        let lo = bins[0] as f32 / total.max(1) as f32;
+        let hi = bins[255] as f32 / total.max(1) as f32;
+        (lo, hi)
+    };
+    let (lr, hr) = clip(&bins[0]);
+    let (_, hg) = clip(&bins[1]);
+    let (_, hb) = clip(&bins[2]);
+    let hot = hr.max(hg).max(hb);
+    let cold = lr;
+    let msg = if hot > 0.02 {
+        format!("clipping {:.0}% high", hot * 100.0)
+    } else if cold > 0.02 {
+        format!("crushed {:.0}% low", cold * 100.0)
+    } else {
+        "no clipping".to_string()
+    };
+    let col = if hot > 0.02 || cold > 0.02 { t.danger } else { t.text_mute };
+    app.ui.text_left_center(r.x + 10.0, plot.bottom() + 12.0, fs::TINY, col, &msg);
 }
 
 /// BS.1770 loudness meters: momentary, short-term, integrated and peak.

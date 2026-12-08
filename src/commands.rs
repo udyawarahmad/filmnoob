@@ -1412,7 +1412,7 @@ pub static COMMANDS: &[Command] = &[
         group: "ui",
         label: "Show scopes",
         summary: "Toggles the scope column: waveform, parade, vectorscope or loudness",
-        params: &[p!(opt "kind", Text, "waveform | parade | vectorscope | loudness | off")],
+        params: &[p!(opt "kind", Text, "waveform | parade | vectorscope | loudness | histogram | off")],
         enabled: None,
         run: |app, a| {
             match a.text_or_pos("kind", 0).as_deref() {
@@ -1432,13 +1432,17 @@ pub static COMMANDS: &[Command] = &[
                     app.scope_kind = 3;
                     app.show_scopes = true;
                 }
+                Some("histogram") => {
+                    app.scope_kind = 4;
+                    app.show_scopes = true;
+                }
                 Some("off") | None => app.show_scopes = !app.show_scopes,
                 Some(other) => return Err(format!("unknown scope `{}`", other)),
             }
             Ok(format!(
                 "scopes {} · {}",
                 if app.show_scopes { "on" } else { "off" },
-                ["waveform", "parade", "vectorscope", "loudness"][app.scope_kind.min(3)]
+                ["waveform", "parade", "vectorscope", "loudness", "histogram"][app.scope_kind.min(4)]
             ))
         },
     },

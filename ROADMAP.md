@@ -14,7 +14,7 @@ _Last reviewed 2026-12-08._
 | Inspector (video / text / audio variants, keyframes, typed fields) | works |
 | Program monitor (transform handles, quality, safe margins, dual preview) | works |
 | Colour (looks, HSL-ish controls, before/after) | works |
-| Scopes (waveform, parade, vectorscope) | works |
+| Scopes (waveform, parade, vectorscope, histogram) | works |
 | Loudness (BS.1770 momentary/short-term/integrated, peak) | works |
 | Autosave + launch-time recovery dialog | works |
 | Titles and captions (styled text, caption track, auto-caption) | works |

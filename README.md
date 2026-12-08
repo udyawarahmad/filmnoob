@@ -95,11 +95,17 @@ selection. Timeline across the bottom.
   <img src="docs/images/scopes.png" alt="The Colour workspace: the program monitor with the waveform scope beside it, and the colour adjustment controls in the inspector" width="100%">
 </p>
 
-A luma waveform, an RGB parade and a YUV vectorscope, measured from the frame
-the monitor is showing and drawn beside it (`Alt+S`, or View ▸ Video Scopes).
-The vectorscope's targets sit at the real hue angles of the primaries, so a
-blue title track reads as a trace climbing toward cyan-blue. Cycle to the fourth
-scope for the loudness meters.
+A luma waveform, an RGB parade, a YUV vectorscope, an RGB histogram and a
+loudness meter — all measured from the frame (or mix) the monitor is showing and
+drawn beside it (`Alt+S`, or View ▸ Video Scopes; `cycle` walks through them,
+`ui.scopes histogram` jumps straight there). The vectorscope's targets sit at the
+real hue angles of the primaries, so a blue title track reads as a trace climbing
+toward cyan-blue; the histogram reports how much of the frame is crushed or
+clipped.
+
+<p align=center>
+  <img src="docs/images/histogram.png" alt="The RGB histogram scope beside the program monitor: three channel curves, a luma outline and a red clipping warning" width="100%">
+</p>
 
 ## Audio
 
