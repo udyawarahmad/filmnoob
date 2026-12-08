@@ -20,18 +20,21 @@ _Last reviewed 2026-12-08._
 | Titles and captions (styled text, caption track, auto-caption) | works |
 | Audio (gain, pan, fades, EQ, ducking, synthesized demo score) | works, no device output |
 | Export (MJPEG AVI + PNG sequence + WAV) | works |
-| Codecs (PNG, WAV, JPEG, AVI) | written here, tested |
+| Codecs (PNG, WAV, JPEG encode+decode, AVI mux+demux) | written here, tested |
 | Native window (X11) | works |
 | Browser preview (WebSocket) | works |
 | Command registry, CLI, control channel | works |
 | H.264 / HEVC / ProRes, MP4 / MOV | **absent** |
 | GPU compositing | **absent** |
 | Audio output device, monitoring | **absent** (mixdown only) |
+| Video import (MJPEG AVI, indexed, frame-cached) | works |
 | Interchange | CMX 3600 EDL and FCP7 XML in/out work; FCPXML, OTIO, AAF **absent** |
 
 ## What is next, in order
 
-1. **Real delivery codecs.** MJPEG in AVI plays everywhere but is large. The
+1. **Import other video.** The AVI reader only speaks MJPEG: a real editor
+   needs an H.264 decoder before it can open what a phone shoots.
+2. **Real delivery codecs.** MJPEG in AVI plays everywhere but is large. The
    next step is a container with H.264 inside it, which means writing an H.264
    encoder from the specification — the largest single piece of work left.
 2. **Audio out.** A minimal ALSA/CoreAudio/WASAPI output behind a trait, with

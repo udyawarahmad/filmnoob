@@ -30,7 +30,7 @@ cargo build --release
   .. avi 64x48 @30 fps, 8 frames, audio true, 16 chunks
   ok   AVI muxer writes a well-formed file (61342 bytes)
 
-20 passed, 0 failed
+21 passed, 0 failed
 ```
 
 What each one is actually guarding:
@@ -50,6 +50,7 @@ What each one is actually guarding:
 | FCP7 XML | export → import → export compares equal, so track order and edit points survive |
 | JPEG decode | an image encoded at quality 92 decodes back to the source colours (±6/255) |
 | AVI decode | the eight MJPEG frames the muxer just wrote read back through the JPEG decoder |
+| video render | a clip pointed at an AVI renders different pixels at two times |
 | autosave | the autosave slot round-trips the document (clip count and name survive) |
 | command registry | a good command runs, an unknown one and a disabled one are refused |
 | JPEG | SOI, SOF0, four DHT segments, EOI present and the stream is non-trivial |

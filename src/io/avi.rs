@@ -365,6 +365,113 @@ pub fn inspect(path: &Path) -> Option<Info> {
 
 // ------------------------------------------------------------------ reading
 
+/// What a video file holds, without decoding it: where each frame lives and
+/// the audio as 16-bit PCM (null if the file has no sound track).
+pub struct Index {
+    pub fps: f64,
+    pub width: u32,
+    pub height: u32,
+    /// (absolute byte offset of the JPEG payload, length)
+    pub frames: Vec<(u64, u32)>,
+    pub pcm: Vec<u8>,
+    pub channels: u16,
+    pub sample_rate: u32,
+}
+
+pub fn index(path: &Path) -> Option<Index> {
+    let data = std::fs::read(path).ok()?;
+    if data.len() < 12 || &data[0..4] != b"RIFF" || &data[8..12] != b"AVI " {
+        return None;
+    }
+    let mut idx = Index {
+        fps: 30.0,
+        width: 0,
+        height: 0,
+        frames: Vec::new(),
+        pcm: Vec::new(),
+        channels: 2,
+        sample_rate: 48000,
+    };
+    let mut header_rate = 0u32;
+    let mut header_scale = 0u32;
+    let mut p = 12usize;
+    while p + 8 <= data.len() {
+        let tag = [data[p], data[p + 1], data[p + 2], data[p + 3]];
+        let size = u32::from_le_bytes(data[p + 4..p + 8].try_into().ok()?) as usize;
+        if &tag == b"LIST" {
+            let kind = data.get(p + 8..p + 12)?;
+            if kind == b"hdrl" {
+                // walk the stream headers for the frame rate and the audio format
+                let mut q = p + 12;
+                let end = (p + 8 + size).min(data.len());
+                while q + 8 <= end {
+                    let t2 = &data[q..q + 4];
+                    let s2 = u32::from_le_bytes(data[q + 4..q + 8].try_into().ok()?) as usize;
+                    if t2 == b"avih" {
+                        let d = &data[q + 8..q + 8 + s2];
+                        header_rate = u32::from_le_bytes(d[16..20].try_into().ok()?);
+                        header_scale = u32::from_le_bytes(d[20..24].try_into().ok()?);
+                        idx.width = u32::from_le_bytes(d[32..36].try_into().ok()?);
+                        idx.height = u32::from_le_bytes(d[36..40].try_into().ok()?);
+                    } else if t2 == b"LIST" && data.get(q + 8..q + 12)? == b"strl" {
+                        let mut r = q + 12;
+                        let end2 = (q + 8 + s2).min(data.len());
+                        while r + 8 <= end2 {
+                            let t3 = &data[r..r + 4];
+                            let s3 = u32::from_le_bytes(data[r + 4..r + 8].try_into().ok()?) as usize;
+                            if t3 == b"strf" {
+                                let d = &data[r + 8..(r + 8 + s3).min(data.len())];
+                                if d.len() >= 16 && &d[0..2] == b"\x01\x00" {
+                                    idx.channels = u16::from_le_bytes([d[2], d[3]]);
+                                    idx.sample_rate = u32::from_le_bytes(d[4..8].try_into().ok()?);
+                                }
+                            }
+                            r += 8 + s3 + (s3 & 1);
+                        }
+                    }
+                    q += 8 + s2 + (s2 & 1);
+                }
+            } else if kind == b"movi" {
+                let mut q = p + 12;
+                let end = (p + 8 + size).min(data.len());
+                while q + 8 <= end {
+                    let id = &data[q..q + 4];
+                    let s2 = u32::from_le_bytes(data[q + 4..q + 8].try_into().ok()?) as usize;
+                    let body = q + 8;
+                    if body + s2 <= data.len() {
+                        if &id[..2] == b"00" {
+                            idx.frames.push((body as u64, s2 as u32));
+                        } else if &id[..2] == b"01" {
+                            idx.pcm.extend_from_slice(&data[body..body + s2]);
+                        }
+                    }
+                    q += 8 + s2 + (s2 & 1);
+                }
+            }
+            p += 8 + size + (size & 1);
+        } else {
+            p += 8 + size + (size & 1);
+        }
+    }
+    if header_rate > 0 && header_scale > 0 {
+        idx.fps = header_rate as f64 / header_scale as f64;
+    }
+    if idx.frames.is_empty() {
+        return None;
+    }
+    Some(idx)
+}
+
+/// Decodes one indexed frame.
+pub fn frame_at(path: &Path, offset: u64, len: u32) -> Option<crate::io::png::Image> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(path).ok()?;
+    f.seek(SeekFrom::Start(offset)).ok()?;
+    let mut buf = vec![0u8; len as usize];
+    f.read_exact(&mut buf).ok()?;
+    crate::io::jpegdec::decode(&buf)
+}
+
 /// Decoded frames from an AVI, in stream order.
 pub struct Movie {
     pub fps: f64,

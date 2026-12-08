@@ -51,7 +51,7 @@ the model; the model never touches the UI; the codecs never touch the app.
 | `io/png.rs` | PNG write (own LZ77 + fixed Huffman deflate) and read (inflate) |
 | `io/jpeg.rs` | baseline JPEG encoder: 4:2:0, standard tables, own FDCT and Huffman coder |
 | `io/avi.rs` | AVI 1.0 muxer: RIFF header, interleaved MJPEG + PCM, idx1 index |
-| `io/edl.rs` (CMX 3600), `io/fcp7.rs` (xmeml v4) | CMX 3600 edit lists, export and import |
+| `io/edl.rs` (CMX 3600), `io/fcp7.rs` (xmeml v4), `io/jpegdec.rs` (baseline JPEG) | CMX 3600 edit lists, export and import |
 | `io/wav.rs` | WAV read/write and PCM conversion |
 | `io/json.rs` | JSON parse/print, pretty and compact |
 | `platform/x11.rs` | X11 core-protocol client: window, events, PutImage blits |

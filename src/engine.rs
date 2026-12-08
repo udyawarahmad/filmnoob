@@ -6,6 +6,7 @@ use crate::io::png::Image;
 use crate::model::*;
 use crate::render::canvas::{Canvas, Color, Rect};
 use crate::util::{lerp, Rng};
+use std::rc::Rc;
 
 // =================================================================== helpers
 
@@ -645,7 +646,12 @@ pub fn clip_layer(
     let asset = clip.asset.and_then(|id| project.asset(id));
     let src_time = if clip.freeze { 0.0 } else { clip.source_time(t) };
     let mut img = if let Some(a) = asset {
-        if let Some(im) = &a.image {
+        if let Some(v) = &a.video {
+            match video_frame(v, src_time) {
+                Some(im) => resize_cover(&im, w, h),
+                None => Image::new(w, h),
+            }
+        } else if let Some(im) = &a.image {
             resize_cover(im, w, h)
         } else if let Some(scene) = a.scene {
             generate_scene(scene, src_time, w, h, a.tint)
@@ -800,6 +806,46 @@ fn blend(dst: [f32; 3], src: [f32; 3], mode: BlendMode) -> [f32; 3] {
     out
 }
 
+// --------------------------------------------------------- video frame cache
+
+// Decoded video frames, kept per thread and keyed by (path, frame). A render
+// asks for the same frame from several places (monitor, scopes, thumbnails);
+// the cache means the JPEG decoder runs once for each.
+thread_local! {
+    static FRAME_CACHE: std::cell::RefCell<Vec<(String, usize, Rc<Image>)>> =
+        std::cell::RefCell::new(Vec::new());
+}
+
+const FRAME_CACHE_LIMIT: usize = 12;
+
+/// The frame of an indexed video at `src_time`, or `None` if it cannot be read.
+pub fn video_frame(video: &crate::model::VideoRef, src_time: f64) -> Option<Rc<Image>> {
+    if video.frames.is_empty() {
+        return None;
+    }
+    let fps = if video.fps > 0.0 { video.fps } else { 30.0 };
+    let i = ((src_time.max(0.0) * fps).floor() as usize).min(video.frames.len() - 1);
+    if let Some(hit) = FRAME_CACHE.with(|c| {
+        c.borrow()
+            .iter()
+            .find(|(p, k, _)| *k == i && *p == video.path)
+            .map(|(_, _, img)| img.clone())
+    }) {
+        return Some(hit);
+    }
+    let (off, len) = video.frames[i];
+    let img = crate::io::avi::frame_at(std::path::Path::new(&video.path), off, len)?;
+    let rc = Rc::new(img);
+    FRAME_CACHE.with(|c| {
+        let mut cache = c.borrow_mut();
+        if cache.len() >= FRAME_CACHE_LIMIT {
+            cache.remove(0);
+        }
+        cache.push((video.path.clone(), i, rc.clone()));
+    });
+    Some(rc)
+}
+
 pub fn render_frame(project: &Project, te: &mut TextEngine, t: f64, w: usize, h: usize) -> Image {
     let mut out = Image::new(w, h);
     for p in out.rgba.chunks_exact_mut(4) {
@@ -834,6 +880,11 @@ pub fn render_frame(project: &Project, te: &mut TextEngine, t: f64, w: usize, h:
 pub fn thumbnail_asset(_project: &Project, asset: &Asset, w: usize, h: usize) -> Image {
     if let Some(t) = &asset.thumb {
         return resize_cover(t, w, h);
+    }
+    if let Some(v) = &asset.video {
+        if let Some(frame) = video_frame(v, 0.0) {
+            return resize_cover(&frame, w, h);
+        }
     }
     if let Some(im) = &asset.image {
         return resize_cover(im, w, h);

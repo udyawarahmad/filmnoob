@@ -88,6 +88,29 @@ impl AudioBuffer {
     }
 }
 
+/// A video file the project points at, indexed but not loaded: frames are
+/// decoded on demand from `offsets`, so a ten-minute import costs a vector of
+/// numbers rather than eight gigabytes of pixels.
+#[derive(Clone, Debug)]
+pub struct VideoRef {
+    pub path: String,
+    pub fps: f64,
+    pub width: u32,
+    pub height: u32,
+    /// byte offset and length of every frame's JPEG payload in the file
+    pub frames: Vec<(u64, u32)>,
+}
+
+impl VideoRef {
+    pub fn duration(&self) -> f64 {
+        if self.fps <= 0.0 {
+            0.0
+        } else {
+            self.frames.len() as f64 / self.fps
+        }
+    }
+}
+
 #[derive(Clone)]
 #[allow(dead_code)]
 pub struct Asset {
@@ -104,6 +127,7 @@ pub struct Asset {
     pub thumb: Option<Rc<Image>>,
     pub image: Option<Rc<Image>>,
     pub audio: Option<Rc<AudioBuffer>>,
+    pub video: Option<Rc<VideoRef>>,
     pub favorite: bool,
     pub tag: String,
     pub added: f64,
@@ -126,6 +150,7 @@ impl Asset {
             thumb: None,
             image: None,
             audio: None,
+            video: None,
             favorite: false,
             tag: String::new(),
             added: 0.0,

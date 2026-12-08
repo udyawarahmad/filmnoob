@@ -1524,7 +1524,7 @@ impl App {
             self.browser.import_open = false;
             self.toast(&format!("Imported {} file(s)", added));
         } else {
-            self.toast("No supported media found (PNG, BMP, WAV)");
+            self.toast("No supported media found (PNG, BMP, WAV, MJPEG AVI)");
         }
     }
 
@@ -2251,6 +2251,44 @@ fn asset_from_file(project: &Project, path: &std::path::Path) -> Option<Asset> {
             a.folder = "Audio".into();
             Some(a)
         }
+        "avi" => {
+            let idx = crate::io::avi::index(path)?;
+            let mut a = Asset::placeholder(id, &name, AssetKind::Video, idx.frames.len() as f64 / idx.fps.max(1.0));
+            a.width = idx.width;
+            a.height = idx.height;
+            a.path = Some(path.to_string_lossy().to_string());
+            let video = crate::model::VideoRef {
+                path: a.path.clone().unwrap_or_default(),
+                fps: idx.fps,
+                width: idx.width,
+                height: idx.height,
+                frames: idx.frames.clone(),
+            };
+            a.duration = video.duration();
+            a.video = Some(Rc::new(video));
+            // a poster frame for the bin, and the sound track if the file has one
+            if let Some((off, len)) = idx.frames.first() {
+                if let Some(first) = crate::io::avi::frame_at(path, *off, *len) {
+                    a.thumb = Some(Rc::new(first.thumbnail(320, 180)));
+                }
+            }
+            if !idx.pcm.is_empty() {
+                let mut samples = Vec::with_capacity(idx.pcm.len() / 2);
+                for pair in idx.pcm.chunks_exact(2) {
+                    samples.push(i16::from_le_bytes([pair[0], pair[1]]) as f32 / 32768.0);
+                }
+                let mut buf = crate::model::AudioBuffer {
+                    sample_rate: idx.sample_rate.max(1),
+                    channels: idx.channels.max(1),
+                    samples,
+                    peaks: None,
+                };
+                buf.peak_envelope(600);
+                a.audio = Some(Rc::new(buf));
+            }
+            a.folder = "Media".into();
+            Some(a)
+        }
         _ => None,
     }
 }
@@ -2465,6 +2503,20 @@ pub fn project_from_json(j: &json::Json) -> Option<Project> {
                 if let Some(buf) = wav::load_wav(&pb) {
                     asset.duration = buf.duration();
                     asset.audio = Some(Rc::new(buf));
+                }
+            } else if kind == AssetKind::Video && pb.extension().map(|e| e.to_string_lossy().to_lowercase() == "avi").unwrap_or(false) {
+                if let Some(idx) = crate::io::avi::index(&pb) {
+                    let video = crate::model::VideoRef {
+                        path: pb.to_string_lossy().to_string(),
+                        fps: idx.fps,
+                        width: idx.width,
+                        height: idx.height,
+                        frames: idx.frames.clone(),
+                    };
+                    asset.duration = video.duration();
+                    asset.width = idx.width;
+                    asset.height = idx.height;
+                    asset.video = Some(Rc::new(video));
                 }
             }
         }

@@ -38,9 +38,9 @@ FilmNoob is a professional-shaped editor: bins, a program monitor, a
 context-sensitive inspector, a multi-track timeline with trim handles, snapping
 and keyframes, eight workspaces, and an exporter that writes a real video file.
 Underneath there is no framework to lean on: the software rasteriser, the
-TrueType parser, the PNG encoder *and* decoder, the baseline JPEG encoder, the
-AVI muxer, the WAV mixer and the X11 client are ordinary safe Rust written
-against their public specifications.
+TrueType parser, the PNG codec, the baseline JPEG encoder *and* decoder, the AVI
+muxer and reader, the WAV mixer and the X11 client are ordinary safe Rust
+written against their public specifications.
 
 And every action in the app — every menu item, slider and drag — is a **command**
 with an id and typed parameters, so the CLI, the JSON control channel and an AI
@@ -76,6 +76,19 @@ selection. Timeline across the bottom.
 - **Eight workspaces** (Default, Media, Editing, Vertical, Timeline, Colour,
   Audio, Dual Preview) with draggable splitters whose proportions are remembered
   per workspace in `~/.config/filmnoob/settings.json`.
+
+### Importing video
+
+<p align=center>
+  <img src="docs/images/import-video.png" alt="An MJPEG AVI imported into the media bin and placed on the timeline, with its frame showing in the program monitor" width="100%">
+</p>
+
+An MJPEG AVI — including the ones this editor exports — imports as a clip you
+can trim, move and grade like any other: the file is indexed rather than
+decoded, so a long import costs a list of offsets, and the frame the monitor
+needs is decoded on demand and cached. Sound comes with it as a WAV-grade
+`AudioBuffer`. `H.264` and MP4 are not supported, because writing that decoder
+is the same project as writing the encoder.
 
 <br>
 

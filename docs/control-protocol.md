@@ -93,7 +93,7 @@ Closes the application after the reply is sent.
 | colour | `colour.preset`, `colour.looks` |
 | text | `text.add`, `text.set`, `text.style` |
 | audio | `audio.mute`, `audio.mixdown`, `audio.loudness` |
-| asset | `asset.list`, `asset.import`, `asset.scan`, `asset.applyEffect` |
+| asset | `asset.list`, `asset.import`, `asset.scan`, `asset.applyEffect`, `media.probe` |
 | export | `export.settings`, `export.start`, `export.cancel`, `export.wait` |
 | ui | `ui.workspace`, `ui.scopes` (`waveform|parade|vectorscope|loudness|histogram|off`), `ui.zoom`, `ui.dialog`, `ui.screenshot` |
 | history | `undo`, `redo` |

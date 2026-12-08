@@ -102,6 +102,21 @@ impl Args {
             .or_else(|| self.pos.get(i).and_then(|v| v.parse::<f64>().ok()))
     }
 
+    /// Any argument as text: strings as-is, numbers without a trailing `.0`,
+    /// booleans as `true`/`false`. Lets `track=3` reach a name-based parameter.
+    pub fn text_any(&self, k: &str) -> Option<String> {
+        match self.obj.get(k) {
+            Some(Json::Str(v)) => Some(v.clone()),
+            Some(Json::Num(v)) => Some(if v.fract() == 0.0 {
+                format!("{}", *v as i64)
+            } else {
+                format!("{}", v)
+            }),
+            Some(Json::Bool(v)) => Some(if *v { "true".into() } else { "false".into() }),
+            _ => None,
+        }
+    }
+
     fn item(&self, k: &str) -> Option<&Json> {
         self.obj.get(k)
     }
@@ -198,7 +213,7 @@ fn target_clip(app: &App, a: &Args) -> Result<crate::model::Id, String> {
 }
 
 fn track_of(app: &App, name: &str) -> Result<usize, String> {
-    if let Ok(i) = name.parse::<usize>() {
+    if let Ok(i) = name.trim().parse::<usize>() {
         if i < app.project.tracks.len() {
             return Ok(i);
         }
@@ -594,14 +609,17 @@ pub static COMMANDS: &[Command] = &[
                 ),
                 "jpg" | "jpeg" => ("jpeg".to_string(), crate::io::jpegdec::decode(&bytes)),
                 "avi" => {
-                    let movie = crate::io::avi::read(&path)
+                    let idx = crate::io::avi::index(&path)
                         .ok_or_else(|| format!("{} is not a readable MJPEG AVI", path.display()))?;
-                    let first = movie.frames.first().map(|f| crate::io::png::Image {
-                        w: f.w,
-                        h: f.h,
-                        rgba: f.rgba.clone(),
-                    });
-                    let grade = first
+                    let first = idx
+                        .frames
+                        .first()
+                        .and_then(|(off, len)| crate::io::avi::frame_at(&path, *off, *len));
+                    if let (Some(out), Some(f)) = (a.opt_text("out"), first.as_ref()) {
+                        crate::io::png::save_png(std::path::Path::new(&out), f.w, f.h, &f.rgba)
+                            .map_err(|e| format!("write: {}", e))?;
+                    }
+                    let mean = first
                         .as_ref()
                         .map(|f| {
                             let n = (f.w * f.h).max(1);
@@ -613,23 +631,15 @@ pub static COMMANDS: &[Command] = &[
                             sum as f64 / (n as f64 * 3.0)
                         })
                         .unwrap_or(0.0);
-                    if let Some(out) = a.opt_text("out") {
-                        if let Some(f) = &first {
-                            let _ = crate::io::png::save_png(
-                                std::path::Path::new(&out),
-                                f.w,
-                                f.h,
-                                &f.rgba,
-                            );
-                        }
-                    }
                     return Ok(format!(
-                        "avi · {}×{} · {:.2} fps · {} frames decoded · first frame mean {:.0}",
-                        movie.width,
-                        movie.height,
-                        movie.fps,
-                        movie.frames.len(),
-                        grade
+                        "avi · {}×{} · {:.2} fps · {} frames · {:.2}s · {} audio bytes · first frame mean {:.0}",
+                        idx.width,
+                        idx.height,
+                        idx.fps,
+                        idx.frames.len(),
+                        idx.frames.len() as f64 / idx.fps.max(0.001),
+                        idx.pcm.len(),
+                        mean
                     ));
                 }
                 "wav" => {
@@ -759,7 +769,7 @@ pub static COMMANDS: &[Command] = &[
         enabled: None,
         run: |app, a| {
             let asset = a.int("asset")? as crate::model::Id;
-            let track = track_of(app, &a.text("track")?)?;
+            let track = track_of(app, &a.text_any("track").or_else(|| a.text_or_pos("track", 0)).unwrap_or_default())?;
             if app.project.asset(asset).is_none() {
                 return Err(format!("no asset {}", asset));
             }
@@ -883,7 +893,7 @@ pub static COMMANDS: &[Command] = &[
         params: &[p!("track", Text, "track name or index")],
         enabled: None,
         run: |app, a| {
-            let idx = track_of(app, &a.text("track")?)?;
+            let idx = track_of(app, &a.text_any("track").or_else(|| a.text_or_pos("track", 0)).unwrap_or_default())?;
             app.delete_track(idx);
             Ok(format!("{} tracks left", app.project.tracks.len()))
         },
@@ -899,7 +909,7 @@ pub static COMMANDS: &[Command] = &[
         ],
         enabled: None,
         run: |app, a| {
-            let idx = track_of(app, &a.text("track")?)?;
+            let idx = track_of(app, &a.text_any("track").or_else(|| a.text_or_pos("track", 0)).unwrap_or_default())?;
             let dir = a.opt_int("dir").unwrap_or(-1) as i32;
             app.move_track(idx, if dir < 0 { -1 } else { 1 });
             Ok(format!("track {} moved {}", idx, if dir < 0 { "up" } else { "down" }))
@@ -917,7 +927,7 @@ pub static COMMANDS: &[Command] = &[
         ],
         enabled: None,
         run: |app, a| {
-            let idx = track_of(app, &a.text("track")?)?;
+            let idx = track_of(app, &a.text_any("track").or_else(|| a.text_or_pos("track", 0)).unwrap_or_default())?;
             let flag = a.text("flag")?;
             let v = a.flag("value");
             app.push_undo();
@@ -943,7 +953,7 @@ pub static COMMANDS: &[Command] = &[
         ],
         enabled: None,
         run: |app, a| {
-            let idx = track_of(app, &a.text("track")?)?;
+            let idx = track_of(app, &a.text_any("track").or_else(|| a.text_or_pos("track", 0)).unwrap_or_default())?;
             let v = a.float("value")?.clamp(0.0, 200.0) as f32;
             app.push_undo();
             app.project.tracks[idx].volume = v;
@@ -958,7 +968,7 @@ pub static COMMANDS: &[Command] = &[
         params: &[p!("track", Text, "track name or index")],
         enabled: None,
         run: |app, a| {
-            let idx = track_of(app, &a.text("track")?)?;
+            let idx = track_of(app, &a.text_any("track").or_else(|| a.text_or_pos("track", 0)).unwrap_or_default())?;
             app.push_undo();
             let t = app.playhead;
             let mut moved = 0;
@@ -1301,7 +1311,7 @@ pub static COMMANDS: &[Command] = &[
         ],
         enabled: None,
         run: |app, a| {
-            let idx = track_of(app, &a.text("track")?)?;
+            let idx = track_of(app, &a.text_any("track").or_else(|| a.text_or_pos("track", 0)).unwrap_or_default())?;
             let v = a.opt_flag("value").unwrap_or(!app.project.tracks[idx].muted);
             app.push_undo();
             app.project.tracks[idx].muted = v;

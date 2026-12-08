@@ -436,7 +436,17 @@ pub fn selftest() -> bool {
     .expect("avi writer");
     for f in 0..8 {
         let mut frame = probe.clone();
-        frame[0] = (f * 30) as u8;
+        // a bar that moves across the frame, so a later render can tell the
+        // frames apart
+        for y in 12..36 {
+            for x in 0..6 {
+                let px = (f * 7 + x).min(63);
+                let i = (y * 64 + px) * 4;
+                frame[i] = 255;
+                frame[i + 1] = 255;
+                frame[i + 2] = 255;
+            }
+        }
         let j = crate::io::jpeg::encode_rgba(64, 48, &frame, 80.0);
         wtr.video(&j).expect("video chunk");
         wtr.audio(&vec![0u8; 48000 * 4 / 30]).expect("audio chunk");
@@ -473,6 +483,53 @@ pub fn selftest() -> bool {
         ),
         read_ok,
     );
+
+    // ---- a video asset renders moving frames
+    {
+        let idx = crate::io::avi::index(&avi_path);
+        if let Some(idx) = idx {
+            let mut p = crate::model::Project::new_empty();
+            p.tracks.clear();
+            let tid = p.new_id();
+            p.tracks
+                .push(crate::model::Track::new(tid, "Video 1", crate::model::TrackKind::Video));
+            let aid = p.new_id();
+            let mut asset = crate::model::Asset::placeholder(
+                aid,
+                "clip",
+                crate::model::AssetKind::Video,
+                8.0 / 30.0,
+            );
+            asset.video = Some(std::rc::Rc::new(crate::model::VideoRef {
+                path: avi_path.to_string_lossy().to_string(),
+                fps: idx.fps,
+                width: idx.width,
+                height: idx.height,
+                frames: idx.frames.clone(),
+            }));
+            p.assets.push(asset);
+            let mut clip = crate::model::Clip::new(
+                p.new_id(),
+                crate::model::ClipKind::Video,
+                "clip",
+                0.0,
+                8.0 / 30.0,
+            );
+            clip.asset = Some(aid);
+            p.tracks[0].clips.push(clip);
+            let mut te2 = crate::font::TextEngine::new();
+            let a = crate::engine::render_frame(&p, &mut te2, 0.02, 64, 48);
+            let b = crate::engine::render_frame(&p, &mut te2, 0.18, 64, 48);
+            let diff = a.rgba.iter().zip(b.rgba.iter()).filter(|(x, y)| x != y).count();
+            check(
+                &format!("a video clip renders moving frames ({} bytes differ)", diff),
+                diff > 500,
+            );
+        } else {
+            check("a video clip renders moving frames", false);
+        }
+    }
+
     let _ = std::fs::remove_dir_all(avi_dir);
 
     println!("\n{} passed, {} failed", pass, fail);
