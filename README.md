@@ -111,7 +111,9 @@ is the same project as writing the encoder.
 A luma waveform, an RGB parade, a YUV vectorscope, an RGB histogram and a
 loudness meter — all measured from the frame (or mix) the monitor is showing and
 drawn beside it (`Alt+S`, or View ▸ Video Scopes; `cycle` walks through them,
-`ui.scopes histogram` jumps straight there). The vectorscope's targets sit at the
+`ui.scopes histogram` jumps straight there). Two scopes fit in the column at
+once — `ui.scopes waveform second=vectorscope` — so a grade can be judged on
+the waveform while the vectorscope keeps an eye on hue. The vectorscope's targets sit at the
 real hue angles of the primaries, so a blue title track reads as a trace climbing
 toward cyan-blue; the histogram reports how much of the frame is crushed or
 clipped.

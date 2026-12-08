@@ -41,8 +41,8 @@ _Last reviewed 2026-12-08._
    the sound card as the playback clock, so scrubbing has sound.
 3. **More interchange.** AAF next, which is the one remaining format a broadcast
    post house will ask for; `io/otio.rs` shows how a nested document is walked.
-4. **A second scope beside the first**, so the histogram can sit next to the
-   waveform instead of replacing it.
+4. **More scope choices.** Two scopes fit at once now; a per-scope gain/zoom and
+   an RGB-parade-with-levels would finish the colourist's kit.
 5. **Meters while playing.** The loudness numbers are correct; they should
    scroll as a history rather than show one window at the playhead.
 6. **Render cache.** Cache rendered segments by content hash so an edit only

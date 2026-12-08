@@ -277,6 +277,8 @@ pub struct App {
     /// Scopes beside the monitor: off, waveform, parade, vectorscope.
     pub show_scopes: bool,
     pub scope_kind: usize,
+    /// second scope shown under the first, if any
+    pub scope_kind2: Option<usize>,
     /// Cached loudness readings, keyed by the playhead they were taken at.
     pub loud_cache: Option<(f64, crate::engine::Loudness)>,
     /// Seconds since the last autosave write.
@@ -351,6 +353,7 @@ impl App {
             control: None,
             show_scopes: false,
             scope_kind: 0,
+            scope_kind2: None,
             loud_cache: None,
             autosave_clock: 0.0,
             recover: None,
@@ -1751,7 +1754,19 @@ impl App {
         };
         ui::preview::draw(self, center);
         if let Some(sc) = scope_rect {
-            ui::scopes::draw(self, sc, self.scope_kind);
+            match self.scope_kind2 {
+                Some(k2) => {
+                    // two scopes share the column: the first keeps the larger
+                    // half, because a waveform needs height and a histogram does
+                    // not
+                    let h1 = (sc.h * 0.58).floor();
+                    let top = Rect::new(sc.x, sc.y, sc.w, h1);
+                    let bottom = Rect::new(sc.x, sc.y + h1 + 6.0, sc.w, sc.h - h1 - 6.0);
+                    ui::scopes::draw(self, top, self.scope_kind);
+                    ui::scopes::draw(self, bottom, k2);
+                }
+                None => ui::scopes::draw(self, sc, self.scope_kind),
+            }
         }
         ui::timeline::draw(self, timeline_rect);
 

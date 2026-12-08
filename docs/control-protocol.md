@@ -95,7 +95,7 @@ Closes the application after the reply is sent.
 | audio | `audio.mute`, `audio.mixdown`, `audio.loudness` |
 | asset | `asset.list`, `asset.import`, `asset.scan`, `asset.applyEffect`, `media.probe` |
 | export | `export.settings`, `export.start`, `export.cancel`, `export.wait` |
-| ui | `ui.workspace`, `ui.scopes` (`waveform|parade|vectorscope|loudness|histogram|off`), `ui.zoom`, `ui.dialog`, `ui.screenshot` |
+| ui | `ui.workspace`, `ui.scopes` (`waveform|parade|vectorscope|loudness|histogram|off`, plus `second=` for a stacked pair), `ui.zoom`, `ui.dialog`, `ui.screenshot` |
 | history | `undo`, `redo` |
 | app | `app.quit` |
 

@@ -1639,7 +1639,10 @@ pub static COMMANDS: &[Command] = &[
         group: "ui",
         label: "Show scopes",
         summary: "Toggles the scope column: waveform, parade, vectorscope or loudness",
-        params: &[p!(opt "kind", Text, "waveform | parade | vectorscope | loudness | histogram | off")],
+        params: &[
+            p!(opt "kind", Text, "waveform | parade | vectorscope | loudness | histogram | off"),
+            p!(opt "second", Text, "a second scope shown under the first, or off"),
+        ],
         enabled: None,
         run: |app, a| {
             match a.text_or_pos("kind", 0).as_deref() {
@@ -1663,8 +1666,24 @@ pub static COMMANDS: &[Command] = &[
                     app.scope_kind = 4;
                     app.show_scopes = true;
                 }
-                Some("off") | None => app.show_scopes = !app.show_scopes,
+                Some("off") => app.show_scopes = false,
+                None => app.show_scopes = !app.show_scopes,
                 Some(other) => return Err(format!("unknown scope `{}`", other)),
+            }
+            if let Some(second) = a.opt_text("second") {
+                let k = match second.as_str() {
+                    "off" | "none" => None,
+                    "waveform" => Some(0),
+                    "parade" => Some(1),
+                    "vectorscope" => Some(2),
+                    "loudness" => Some(3),
+                    "histogram" => Some(4),
+                    other => return Err(format!("unknown second scope `{}`", other)),
+                };
+                app.scope_kind2 = k;
+                if k.is_some() {
+                    app.show_scopes = true;
+                }
             }
             Ok(format!(
                 "scopes {} · {}",
