@@ -571,6 +571,98 @@ pub static COMMANDS: &[Command] = &[
         },
     },
     Command {
+        id: "media.probe",
+        group: "asset",
+        label: "Probe a media file",
+        summary: "Reads a PNG, JPEG, WAV or MJPEG AVI back and reports what it holds",
+        params: &[
+            p!("path", Text, "file to read"),
+            p!(opt "out", Text, "write the first decoded frame to this PNG"),
+        ],
+        enabled: None,
+        run: |app, a| {
+            let path = std::path::PathBuf::from(a.text_or_pos("path", 0).unwrap_or_default());
+            let ext = path
+                .extension()
+                .map(|e| e.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            let bytes = std::fs::read(&path).map_err(|e| format!("{}: {}", path.display(), e))?;
+            let (what, img) = match ext.as_str() {
+                "png" => (
+                    "png".to_string(),
+                    crate::io::png::decode_png(&bytes),
+                ),
+                "jpg" | "jpeg" => ("jpeg".to_string(), crate::io::jpegdec::decode(&bytes)),
+                "avi" => {
+                    let movie = crate::io::avi::read(&path)
+                        .ok_or_else(|| format!("{} is not a readable MJPEG AVI", path.display()))?;
+                    let first = movie.frames.first().map(|f| crate::io::png::Image {
+                        w: f.w,
+                        h: f.h,
+                        rgba: f.rgba.clone(),
+                    });
+                    let grade = first
+                        .as_ref()
+                        .map(|f| {
+                            let n = (f.w * f.h).max(1);
+                            let sum: u64 = f
+                                .rgba
+                                .chunks_exact(4)
+                                .map(|p| p[0] as u64 + p[1] as u64 + p[2] as u64)
+                                .sum();
+                            sum as f64 / (n as f64 * 3.0)
+                        })
+                        .unwrap_or(0.0);
+                    if let Some(out) = a.opt_text("out") {
+                        if let Some(f) = &first {
+                            let _ = crate::io::png::save_png(
+                                std::path::Path::new(&out),
+                                f.w,
+                                f.h,
+                                &f.rgba,
+                            );
+                        }
+                    }
+                    return Ok(format!(
+                        "avi · {}×{} · {:.2} fps · {} frames decoded · first frame mean {:.0}",
+                        movie.width,
+                        movie.height,
+                        movie.fps,
+                        movie.frames.len(),
+                        grade
+                    ));
+                }
+                "wav" => {
+                    let buf = crate::io::wav::decode_wav(&bytes)
+                        .ok_or_else(|| format!("{} is not a readable WAV", path.display()))?;
+                    let secs = buf.samples.len() as f64 / (buf.sample_rate as f64 * buf.channels.max(1) as f64);
+                    return Ok(format!(
+                        "wav · {} Hz · {} ch · {:.2}s · peak {:.3}",
+                        buf.sample_rate,
+                        buf.channels,
+                        secs,
+                        buf.samples.iter().fold(0.0f32, |acc, v| acc.max(v.abs()))
+                    ));
+                }
+                other => return Err(format!("do not know the format `{}`", other)),
+            };
+            let img = img.ok_or_else(|| format!("could not decode {}", path.display()))?;
+            if let Some(out) = a.opt_text("out") {
+                crate::io::png::save_png(std::path::Path::new(&out), img.w, img.h, &img.rgba)
+                    .map_err(|e| format!("write: {}", e))?;
+            }
+            let n = (img.w * img.h).max(1);
+            let mean: f64 = img
+                .rgba
+                .chunks_exact(4)
+                .map(|p| p[0] as f64 + p[1] as f64 + p[2] as f64)
+                .sum::<f64>()
+                / (n as f64 * 3.0);
+            let _ = app;
+            Ok(format!("{} · {}×{} · mean {:.0}", what, img.w, img.h, mean))
+        },
+    },
+    Command {
         id: "timeline.split",
         group: "timeline",
         label: "Split at playhead",
@@ -1352,7 +1444,21 @@ pub static COMMANDS: &[Command] = &[
                 app.export.fps = d.fps;
                 app.export.bitrate = d.bitrate;
             }
-            if let Some(f) = a.opt_text("format") {
+            let fmt = a
+                .opt_text("format")
+                .filter(|s| !s.is_empty())
+                .or_else(|| {
+                    a.opt_int("format").map(|v| {
+                        match v {
+                            0 => "avi",
+                            1 => "png",
+                            2 => "wav",
+                            _ => "",
+                        }
+                        .to_string()
+                    })
+                });
+            if let Some(f) = fmt {
                 app.export.format = match f.to_ascii_lowercase().as_str() {
                     "avi" | "mjpeg" | "video" => 0,
                     "png" | "sequence" => 1,

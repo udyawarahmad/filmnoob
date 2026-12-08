@@ -11,7 +11,7 @@
   <img alt="Pure Rust" src="https://img.shields.io/badge/pure-Rust-8b5cf6?style=flat-square&logo=rust&logoColor=white">
   <img alt="Zero dependencies" src="https://img.shields.io/badge/dependencies-none-6a3fd6?style=flat-square">
   <img alt="License Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-8b5cf6?style=flat-square">
-  <img alt="Self test 16/16" src="https://img.shields.io/badge/selftest-15%2F15-35c48b?style=flat-square">
+  <img alt="Self test 20/20" src="https://img.shields.io/badge/selftest-15%2F15-35c48b?style=flat-square">
 </p>
 
 <p align=center>
@@ -183,7 +183,7 @@ self test (`io::avi::inspect`) and the `tools/avi_probe.py` oracle.
 
 Every user-facing action is a command with an id, typed parameters and an
 enabled state. The UI, the CLI and the control channel all dispatch the same
-table (74 commands today).
+table (77 commands today).
 
 ```console
 $ filmnoob --commands
@@ -213,7 +213,7 @@ cargo build --release
 ./target/release/filmnoob                      # native window (X11 / XWayland / XQuartz)
 ./target/release/filmnoob --serve 8080         # the same editor in a browser
 ./target/release/filmnoob --shot out.png 1600x950 export
-./target/release/filmnoob --selftest           # 16 checks, no display needed
+./target/release/filmnoob --selftest           # 20 checks, no display needed
 ```
 
 There are no build dependencies beyond a stable Rust toolchain. If no display

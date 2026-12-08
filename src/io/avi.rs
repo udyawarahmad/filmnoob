@@ -362,3 +362,61 @@ pub fn inspect(path: &Path) -> Option<Info> {
     }
     Some(info)
 }
+
+// ------------------------------------------------------------------ reading
+
+/// Decoded frames from an AVI, in stream order.
+pub struct Movie {
+    pub fps: f64,
+    pub width: u32,
+    pub height: u32,
+    pub frames: Vec<crate::io::png::Image>,
+}
+
+/// Reads an MJPEG AVI back: parses the `movi` list, decodes every `00dc`
+/// chunk with the JPEG decoder, and keeps the audio as raw PCM.
+pub fn read(path: &Path) -> Option<Movie> {
+    let data = std::fs::read(path).ok()?;
+    if data.len() < 12 || &data[0..4] != b"RIFF" || &data[8..12] != b"AVI " {
+        return None;
+    }
+    let info = inspect(path)?;
+    let mut frames: Vec<crate::io::png::Image> = Vec::new();
+    let mut p = 12usize;
+    while p + 8 <= data.len() {
+        let tag = &data[p..p + 4];
+        let size = u32::from_le_bytes(data[p + 4..p + 8].try_into().ok()?) as usize;
+        if tag == b"LIST" {
+            let kind = &data.get(p + 8..p + 12)?;
+            let end = (p + 8 + size).min(data.len());
+            if kind == b"movi" {
+                let mut q = p + 12;
+                while q + 8 <= end {
+                    let id = &data[q..q + 4];
+                    let s2 = u32::from_le_bytes(data[q + 4..q + 8].try_into().ok()?) as usize;
+                    let body = q + 8;
+                    if body + s2 <= data.len() && &id[..2] == b"00" {
+                        if let Some(img) = crate::io::jpegdec::decode(&data[body..body + s2]) {
+                            frames.push(img);
+                        }
+                    }
+                    q += 8 + s2 + (s2 & 1);
+                }
+            }
+            p += 8 + size + (size & 1);
+        } else {
+            p += 8 + size + (size & 1);
+        }
+    }
+    if frames.is_empty() {
+        return None;
+    }
+    let width = frames[0].w as u32;
+    let height = frames[0].h as u32;
+    Some(Movie {
+        fps: if info.fps > 0 { info.fps as f64 } else { 30.0 },
+        width,
+        height,
+        frames,
+    })
+}

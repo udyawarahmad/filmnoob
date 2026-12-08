@@ -300,6 +300,57 @@ pub fn selftest() -> bool {
         (loud.integrated + 20.0).abs() < 0.4 && (loud.peak + 20.0).abs() < 0.2,
     );
 
+    // ---- JPEG decode round trip (encode a known image, read it back)
+    let mut probe = png::Image::new(32, 32);
+    for y in 0..32 {
+        for x in 0..32 {
+            let o = (y * 32 + x) * 4;
+            let c: [u8; 3] = if y < 16 { [200, 50, 50] } else { [40, 40, 40] };
+            probe.rgba[o] = c[0];
+            probe.rgba[o + 1] = c[1];
+            probe.rgba[o + 2] = c[2];
+            probe.rgba[o + 3] = 255;
+        }
+    }
+    let jpg_probe = crate::io::jpeg::encode_rgba(32, 32, &probe.rgba, 92.0);
+    match crate::io::jpegdec::decode(&jpg_probe) {
+        Some(back) if back.w == 32 && back.h == 32 => {
+            let mean = |img: &png::Image, y0: usize, y1: usize| -> [f64; 3] {
+                let mut acc = [0f64; 3];
+                let mut n = 0f64;
+                for y in y0..y1 {
+                    for x in 0..32 {
+                        let o = (y * 32 + x) * 4;
+                        for k in 0..3 {
+                            acc[k] += img.rgba[o + k] as f64;
+                        }
+                        n += 1.0;
+                    }
+                }
+                [acc[0] / n, acc[1] / n, acc[2] / n]
+            };
+            let (top, bot) = (mean(&back, 0, 14), mean(&back, 18, 32));
+            let ok = (top[0] - 200.0).abs() < 6.0
+                && (top[1] - 50.0).abs() < 6.0
+                && (bot[0] - 40.0).abs() < 6.0
+                && (bot[1] - 40.0).abs() < 6.0;
+            check(
+                &format!(
+                    "JPEG decodes back to the source (top {:.0},{:.0},{:.0} · bottom {:.0},{:.0},{:.0})",
+                    top[0], top[1], top[2], bot[0], bot[1], bot[2]
+                ),
+                ok,
+            );
+        }
+        other => {
+            let what = match other {
+                Some(i) => format!("{}×{}", i.w, i.h),
+                None => "None".to_string(),
+            };
+            check(&format!("JPEG decodes back to the source (got {})", what), false)
+        }
+    }
+
     // ---- FCP7 XML round trip
     let xml_a = std::env::temp_dir().join("filmnoob-selftest-a.xml");
     let xml_b = std::env::temp_dir().join("filmnoob-selftest-b.xml");
@@ -403,6 +454,25 @@ pub fn selftest() -> bool {
         .unwrap_or(false);
     let avi_size = std::fs::metadata(&avi_path).map(|m| m.len()).unwrap_or(0);
     check(&format!("AVI muxer writes a well-formed file ({} bytes)", avi_size), avi_ok);
+    // and the frames come back out through the JPEG decoder
+    let movie = crate::io::avi::read(&avi_path);
+    let read_ok = movie
+        .as_ref()
+        .map(|m| {
+            m.frames.len() == 8
+                && m.width == 64
+                && m.height == 48
+                && m.frames.iter().all(|f| f.w == 64 && f.h == 48)
+                && m.frames[0].rgba.chunks_exact(4).any(|p| p[0] > 10)
+        })
+        .unwrap_or(false);
+    check(
+        &format!(
+            "AVI frames decode back ({} frames)",
+            movie.map(|m| m.frames.len()).unwrap_or(0)
+        ),
+        read_ok,
+    );
     let _ = std::fs::remove_dir_all(avi_dir);
 
     println!("\n{} passed, {} failed", pass, fail);
