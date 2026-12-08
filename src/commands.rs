@@ -554,6 +554,38 @@ pub static COMMANDS: &[Command] = &[
         },
     },
     Command {
+        id: "file.exportSRT",
+        group: "project",
+        label: "Export subtitles (SRT)",
+        summary: "Writes the caption track as SubRip next to the project file",
+        params: &[p!(opt "path", Text, "destination, default <project>.srt")],
+        enabled: None,
+        run: |app, a| {
+            let path = a
+                .opt_text("path")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| app.project_file().with_extension("srt"));
+            app.export_srt_to(&path)
+                .ok_or_else(|| format!("could not write {}", path.display()))
+        },
+    },
+    Command {
+        id: "file.importSRT",
+        group: "project",
+        label: "Import subtitles (SRT)",
+        summary: "Replaces the caption track with the cues of an .srt file",
+        params: &[p!(opt "path", Text, "source, default <project>.srt")],
+        enabled: None,
+        run: |app, a| {
+            let path = a
+                .opt_text("path")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| app.project_file().with_extension("srt"));
+            app.import_srt_from(&path)
+                .ok_or_else(|| format!("no readable subtitles at {}", path.display()))
+        },
+    },
+    Command {
         id: "file.exportXML",
         group: "project",
         label: "Export sequence (FCP7 XML)",

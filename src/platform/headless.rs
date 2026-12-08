@@ -381,6 +381,22 @@ pub fn selftest() -> bool {
     let _ = std::fs::remove_file(&xml_a);
     let _ = std::fs::remove_file(&xml_b);
 
+    // ---- SRT round trip
+    let srt_a = std::env::temp_dir().join("filmnoob-selftest-a.srt");
+    let srt_b = std::env::temp_dir().join("filmnoob-selftest-b.srt");
+    let cues = crate::io::srt::export(&app.project, &srt_a).unwrap_or(0);
+    let mut sub = crate::model::Project::new_empty();
+    let read_cues = crate::io::srt::import(&srt_a, &mut sub).map(|i| i.cues).unwrap_or(0);
+    let _ = crate::io::srt::export(&sub, &srt_b);
+    let ta = std::fs::read_to_string(&srt_a).unwrap_or_default();
+    let tb = std::fs::read_to_string(&srt_b).unwrap_or_default();
+    check(
+        &format!("SRT subtitles round-trip ({} cues)", cues),
+        cues >= 5 && read_cues == cues && ta == tb,
+    );
+    let _ = std::fs::remove_file(&srt_a);
+    let _ = std::fs::remove_file(&srt_b);
+
     // ---- autosave slot
     let wrote = app.write_autosave();
     let slot = crate::app::App::autosave_path_public();

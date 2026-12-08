@@ -28,7 +28,7 @@ _Last reviewed 2026-12-08._
 | GPU compositing | **absent** |
 | Audio output device, monitoring | **absent** (mixdown only) |
 | Video import (MJPEG AVI, indexed, frame-cached) | works |
-| Interchange | CMX 3600 EDL and FCP7 XML in/out work; FCPXML, OTIO, AAF **absent** |
+| Interchange | CMX 3600 EDL, FCP7 XML and SubRip in/out work; FCPXML, OTIO, AAF **absent** |
 
 ## What is next, in order
 

@@ -1487,6 +1487,41 @@ impl App {
         }
     }
 
+    /// Writes the caption track as SubRip next to the project file.
+    pub fn export_srt(&mut self) -> Option<String> {
+        let path = self.project_file().with_extension("srt");
+        self.export_srt_to(&path)
+    }
+
+    pub fn export_srt_to(&mut self, path: &std::path::Path) -> Option<String> {
+        match crate::io::srt::export(&self.project, path) {
+            Ok(n) => {
+                self.toast(&format!("Subtitles · {} cues → {}", n, path.display()));
+                Some(path.to_string_lossy().to_string())
+            }
+            Err(e) => {
+                self.toast(&format!("Subtitle export failed: {}", e));
+                None
+            }
+        }
+    }
+
+    pub fn import_srt_from(&mut self, path: &std::path::Path) -> Option<String> {
+        self.push_undo();
+        match crate::io::srt::import(path, &mut self.project) {
+            Some(imp) => {
+                self.invalidate_preview();
+                let msg = format!("Subtitles · {} cues imported onto {}", imp.cues, imp.track);
+                self.toast(&msg);
+                Some(msg)
+            }
+            None => {
+                self.toast(&format!("No readable subtitles at {}", path.display()));
+                None
+            }
+        }
+    }
+
     pub fn import_media(&mut self) {
         let p = self.browser.import_path.trim().to_string();
         if p.is_empty() {
@@ -2726,6 +2761,13 @@ impl App {
             }
             "recover-keep" => self.recover_keep(),
             "recover-discard" => self.recover_discard(),
+            "srt-save" => {
+                self.export_srt();
+            }
+            "srt-load" => {
+                let path = self.project_file().with_extension("srt");
+                self.import_srt_from(&path);
+            }
             "xml-save" => {
                 self.export_xml();
             }

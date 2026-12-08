@@ -6,4 +6,5 @@ pub mod jpegdec;
 pub mod json;
 pub mod png;
 pub mod settings;
+pub mod srt;
 pub mod wav;

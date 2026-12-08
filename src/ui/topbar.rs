@@ -162,7 +162,9 @@ fn menu_items(app: &mut App, id: &str) -> Vec<MenuItem> {
             MenuItem::new("Save Project").act("save").hint("Ctrl+S"),
             MenuItem::sep(),
             MenuItem::new("Import Media…").act("import").hint("Ctrl+I").icon("import"),
-            MenuItem::new("Export Sequence (FCP7 XML)")
+            MenuItem::new("Export Subtitles (SRT)")
+                                        .act("srt-save"),
+                                    MenuItem::new("Export Sequence (FCP7 XML)")
                                         .act("xml-save"),
                                     MenuItem::new("Import Sequence (FCP7 XML)")
                                         .act("xml-load"),
