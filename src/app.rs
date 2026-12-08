@@ -1439,6 +1439,54 @@ impl App {
         }
     }
 
+    /// Writes the sequence as Final Cut Pro 7 XML next to the project file.
+    pub fn export_xml(&mut self) -> Option<String> {
+        let path = self.project_file().with_extension("xml");
+        self.export_xml_to(&path)
+    }
+
+    pub fn export_xml_to(&mut self, path: &std::path::Path) -> Option<String> {
+        let path = path.to_path_buf();
+        match crate::io::fcp7::export(&self.project, &path) {
+            Ok(n) => {
+                self.toast(&format!("FCP7 XML · {} clips → {}", n, path.display()));
+                Some(path.to_string_lossy().to_string())
+            }
+            Err(e) => {
+                self.toast(&format!("XML export failed: {}", e));
+                None
+            }
+        }
+    }
+
+    pub fn import_xml(&mut self) -> Option<String> {
+        let path = self.project_file().with_extension("xml");
+        self.import_xml_from(&path)
+    }
+
+    pub fn import_xml_from(&mut self, path: &std::path::Path) -> Option<String> {
+        self.push_undo();
+        match crate::io::fcp7::import(path, &mut self.project) {
+            Some(imp) => {
+                if let (Some(w), Some(h)) = (imp.width, imp.height) {
+                    if w >= 16 && h >= 16 {
+                        self.project.width = w;
+                        self.project.height = h;
+                    }
+                }
+                self.project.name = imp.name.clone();
+                self.invalidate_preview();
+                let msg = format!("XML · {} clips imported from {}", imp.clips, path.display());
+                self.toast(&msg);
+                Some(msg)
+            }
+            None => {
+                self.toast(&format!("No readable xmeml at {}", path.display()));
+                None
+            }
+        }
+    }
+
     pub fn import_media(&mut self) {
         let p = self.browser.import_path.trim().to_string();
         if p.is_empty() {
@@ -2626,6 +2674,12 @@ impl App {
             }
             "recover-keep" => self.recover_keep(),
             "recover-discard" => self.recover_discard(),
+            "xml-save" => {
+                self.export_xml();
+            }
+            "xml-load" => {
+                self.import_xml();
+            }
             "edl-save" => {
                 self.export_edl();
             }

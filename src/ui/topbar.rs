@@ -162,7 +162,11 @@ fn menu_items(app: &mut App, id: &str) -> Vec<MenuItem> {
             MenuItem::new("Save Project").act("save").hint("Ctrl+S"),
             MenuItem::sep(),
             MenuItem::new("Import Media…").act("import").hint("Ctrl+I").icon("import"),
-            MenuItem::new("Export EDL (CMX 3600)").act("edl-save").icon("sheet"),
+            MenuItem::new("Export Sequence (FCP7 XML)")
+                                        .act("xml-save"),
+                                    MenuItem::new("Import Sequence (FCP7 XML)")
+                                        .act("xml-load"),
+                                    MenuItem::new("Export EDL (CMX 3600)").act("edl-save").icon("sheet"),
             MenuItem::new("Import EDL (CMX 3600)").act("edl-load").icon("sheet"),
             MenuItem::new("Scan Media Folders").act("scan").icon("folder"),
             MenuItem::new("Export…").act("export").hint("Ctrl+E").icon("export"),

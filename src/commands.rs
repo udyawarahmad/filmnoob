@@ -303,9 +303,16 @@ pub static COMMANDS: &[Command] = &[
         group: "project",
         label: "Save project",
         summary: "Writes the project JSON to the configured path",
-        params: &[],
+        params: &[p!(opt "path", Text, "destination, default the configured project file")],
         enabled: None,
-        run: |app, _| {
+        run: |app, a| {
+            if let Some(p) = a.opt_text("path") {
+                let path = std::path::PathBuf::from(p);
+                if app.save_project_to(&path) {
+                    return Ok(format!("saved · {}", path.display()));
+                }
+                return Err(format!("could not write {}", path.display()));
+            }
             app.save_project();
             Ok(format!("saved · {}", app.status))
         },
@@ -315,9 +322,17 @@ pub static COMMANDS: &[Command] = &[
         group: "project",
         label: "Load project",
         summary: "Reads the project JSON back from disk",
-        params: &[],
+        params: &[p!(opt "path", Text, "source, default the configured project file")],
         enabled: None,
-        run: |app, _| {
+        run: |app, a| {
+            if let Some(p) = a.opt_text("path") {
+                let path = std::path::PathBuf::from(p);
+                return if app.load_project_from(&path) {
+                    Ok(format!("loaded {} clips", project_stats(app).1))
+                } else {
+                    Err(format!("no readable project at {}", path.display()))
+                };
+            }
             if app.load_project() {
                 Ok(format!("loaded {} clips", project_stats(app).1))
             } else {
@@ -521,6 +536,38 @@ pub static COMMANDS: &[Command] = &[
             }
             app.dispatch(&format!("effect:{}", name));
             Ok(format!("effect {} applied", name))
+        },
+    },
+    Command {
+        id: "file.exportXML",
+        group: "project",
+        label: "Export sequence (FCP7 XML)",
+        summary: "Writes the timeline as Final Cut Pro 7 xmeml next to the project file",
+        params: &[p!(opt "path", Text, "destination, default <project>.xml")],
+        enabled: None,
+        run: |app, a| {
+            let path = a
+                .opt_text("path")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| app.project_file().with_extension("xml"));
+            app.export_xml_to(&path)
+                .ok_or_else(|| format!("could not write {}", path.display()))
+        },
+    },
+    Command {
+        id: "file.importXML",
+        group: "project",
+        label: "Import sequence (FCP7 XML)",
+        summary: "Replaces the timeline with the clips of an xmeml sequence",
+        params: &[p!(opt "path", Text, "source, default <project>.xml")],
+        enabled: None,
+        run: |app, a| {
+            let path = a
+                .opt_text("path")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| app.project_file().with_extension("xml"));
+            app.import_xml_from(&path)
+                .ok_or_else(|| format!("no readable xmeml at {}", path.display()))
         },
     },
     Command {

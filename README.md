@@ -144,10 +144,17 @@ No FFmpeg inside. Each entry below is implemented here, from its specification.
 | X11 | ✓ | | core protocol client, PutImage |
 | WebSocket | ✓ | ✓ | SHA-1 + base64 handshake, RLE frames |
 
-**Interchange.** CMX 3600 EDL export and import (File menu, or
-`file.exportEDL` / `file.importEDL`), with source and record timecode, clip
-names and per-channel tracks. A sequence exported and re-imported produces the
-same edit list, which the self test checks.
+**Interchange.** Two formats, both written and parsed by hand:
+
+- **CMX 3600 EDL** (`file.exportEDL` / `file.importEDL`) — source and record
+  timecode, clip names, per-channel tracks, `* SPEED:` on retimed clips.
+- **Final Cut Pro 7 XML** (`file.exportXML` / `file.importXML`) — an xmeml v4
+  sequence with one `<track>` per timeline track, clip names, media URLs, in/out
+  points and sequence resolution. A sequence imported replaces the timeline, so
+  a round trip through another editor keeps the cut points exactly.
+
+Both round trips are self-test checks: export, import into an empty project,
+export again, and the two documents are compared line by line.
 
 ¹ the media bin imports still images and WAV; the AVI reader is used by the
 self test (`io::avi::inspect`) and the `tools/avi_probe.py` oracle.

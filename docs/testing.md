@@ -25,12 +25,12 @@ cargo build --release
   ok   timecode labels frames (00:03:06 · 01:00;02 · Some(5.5))
   ok   EDL round-trips (19 events)
   ok   K-weighted loudness (-20.7 LUFS for a −20 dBFS sine)
-  ok   command registry runs and rejects (74 commands)
+  ok   command registry runs and rejects (76 commands)
   ok   JPEG encoder writes SOI/SOF0/DHT/EOI
   .. avi 64x48 @30 fps, 8 frames, audio true, 16 chunks
   ok   AVI muxer writes a well-formed file (61342 bytes)
 
-17 passed, 0 failed
+18 passed, 0 failed
 ```
 
 What each one is actually guarding:
@@ -47,6 +47,7 @@ What each one is actually guarding:
 | timecode | frame-accurate SMPTE labels, including 29.97 drop-frame and parsing back |
 | EDL | export → import → export produces the same edit list |
 | loudness | a −20 dBFS 1 kHz stereo sine reads −20.0 LUFS, i.e. the K-weighting is right |
+| FCP7 XML | export → import → export compares equal, so track order and edit points survive |
 | autosave | the autosave slot round-trips the document (clip count and name survive) |
 | command registry | a good command runs, an unknown one and a disabled one are refused |
 | JPEG | SOI, SOF0, four DHT segments, EOI present and the stream is non-trivial |

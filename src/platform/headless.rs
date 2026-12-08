@@ -300,6 +300,36 @@ pub fn selftest() -> bool {
         (loud.integrated + 20.0).abs() < 0.4 && (loud.peak + 20.0).abs() < 0.2,
     );
 
+    // ---- FCP7 XML round trip
+    let xml_a = std::env::temp_dir().join("filmnoob-selftest-a.xml");
+    let xml_b = std::env::temp_dir().join("filmnoob-selftest-b.xml");
+    let wrote_xml = crate::io::fcp7::export(&app.project, &xml_a).unwrap_or(0);
+    let mut seq = crate::model::Project::new_empty();
+    seq.fps = app.project.fps;
+    let imported_xml = crate::io::fcp7::import(&xml_a, &mut seq).map(|i| i.clips).unwrap_or(0);
+    let _ = crate::io::fcp7::export(&seq, &xml_b);
+    let text_a = std::fs::read_to_string(&xml_a).unwrap_or_default();
+    let text_b = std::fs::read_to_string(&xml_b).unwrap_or_default();
+    let items = |t: &str| -> Vec<String> {
+        t.lines()
+            .filter(|l| {
+                let l = l.trim();
+                l.starts_with("<name>")
+                    || l.starts_with("<start>")
+                    || l.starts_with("<end>")
+                    || l.starts_with("<in>")
+                    || l.starts_with("<out>")
+            })
+            .map(|l| l.trim().to_string())
+            .collect()
+    };
+    check(
+        &format!("FCP7 XML round-trips ({} clips)", wrote_xml),
+        wrote_xml > 0 && imported_xml == wrote_xml && items(&text_a) == items(&text_b),
+    );
+    let _ = std::fs::remove_file(&xml_a);
+    let _ = std::fs::remove_file(&xml_b);
+
     // ---- autosave slot
     let wrote = app.write_autosave();
     let slot = crate::app::App::autosave_path_public();

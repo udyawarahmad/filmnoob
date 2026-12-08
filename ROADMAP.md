@@ -27,7 +27,7 @@ _Last reviewed 2026-12-08._
 | H.264 / HEVC / ProRes, MP4 / MOV | **absent** |
 | GPU compositing | **absent** |
 | Audio output device, monitoring | **absent** (mixdown only) |
-| Interchange | CMX 3600 EDL in/out works; FCPXML, OTIO, AAF **absent** |
+| Interchange | CMX 3600 EDL and FCP7 XML in/out work; FCPXML, OTIO, AAF **absent** |
 
 ## What is next, in order
 
@@ -36,10 +36,10 @@ _Last reviewed 2026-12-08._
    encoder from the specification — the largest single piece of work left.
 2. **Audio out.** A minimal ALSA/CoreAudio/WASAPI output behind a trait, with
    the sound card as the playback clock, so scrubbing has sound.
-3. **More interchange.** FCP7 XML next, then OpenTimelineIO; the EDL reader is
-   the template.
-4. **Histogram and RGB levels** in the scope column, and a second scope beside
-   the first.
+3. **More interchange.** OpenTimelineIO next (JSON, so the reader is easier than
+   the EDL's), then AAF; `io/fcp7.rs` is the template for a nested format.
+4. **A second scope beside the first**, so the histogram can sit next to the
+   waveform instead of replacing it.
 5. **Meters while playing.** The loudness numbers are correct; they should
    scroll as a history rather than show one window at the playhead.
 6. **Render cache.** Cache rendered segments by content hash so an edit only
