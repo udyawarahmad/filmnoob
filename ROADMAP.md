@@ -28,7 +28,7 @@ _Last reviewed 2026-12-08._
 | GPU compositing | **absent** |
 | Audio output device, monitoring | **absent** (mixdown only) |
 | Video import (MJPEG AVI, indexed, frame-cached) | works |
-| Interchange | CMX 3600 EDL, FCP7 XML and SubRip in/out work; FCPXML, OTIO, AAF **absent** |
+| Interchange | CMX 3600 EDL, FCP7 XML, OpenTimelineIO and SubRip in/out work; FCPXML, AAF **absent** |
 
 ## What is next, in order
 
@@ -39,8 +39,8 @@ _Last reviewed 2026-12-08._
    encoder from the specification — the largest single piece of work left.
 2. **Audio out.** A minimal ALSA/CoreAudio/WASAPI output behind a trait, with
    the sound card as the playback clock, so scrubbing has sound.
-3. **More interchange.** OpenTimelineIO next (JSON, so the reader is easier than
-   the EDL's), then AAF; `io/fcp7.rs` is the template for a nested format.
+3. **More interchange.** AAF next, which is the one remaining format a broadcast
+   post house will ask for; `io/otio.rs` shows how a nested document is walked.
 4. **A second scope beside the first**, so the histogram can sit next to the
    waveform instead of replacing it.
 5. **Meters while playing.** The loudness numbers are correct; they should

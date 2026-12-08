@@ -84,7 +84,7 @@ Closes the application after the reply is sent.
 
 | Group | ids |
 | --- | --- |
-| project | `project.autosave`, `project.recover` (`keep`/`discard`), `project.new`, `project.save`, `project.load`, `project.demo`, `project.setAspect`, `project.setFps`, `project.summary`, `file.exportEDL`, `file.importEDL`, `file.exportXML`, `file.importXML`, `file.exportSRT`, `file.importSRT` |
+| project | `project.autosave`, `project.recover` (`keep`/`discard`), `project.new`, `project.save`, `project.load`, `project.demo`, `project.setAspect`, `project.setFps`, `project.summary`, `file.exportEDL`, `file.importEDL`, `file.exportXML`, `file.importXML`, `file.exportSRT`, `file.importSRT`, `file.exportOTIO`, `file.importOTIO` |
 | edit | `edit.copy`, `edit.paste` |
 | view | `view.snap`, `view.safe`, `view.keyframes` |
 | timeline | `timeline.renameTrack`, `timeline.split`, `.delete`, `.rippleDelete`, `.duplicate`, `.freeze`, `.trimStart`, `.trimEnd`, `.place`, `.move`, `.select`, `.selectAt`, `.addTrack`, `.removeTrack`, `.moveTrack`, `.setTrackFlag`, `.setTrackVolume`, `.clearGap` |

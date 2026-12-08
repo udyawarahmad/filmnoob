@@ -11,7 +11,7 @@
   <img alt="Pure Rust" src="https://img.shields.io/badge/pure-Rust-8b5cf6?style=flat-square&logo=rust&logoColor=white">
   <img alt="Zero dependencies" src="https://img.shields.io/badge/dependencies-none-6a3fd6?style=flat-square">
   <img alt="License Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-8b5cf6?style=flat-square">
-  <img alt="Self test 22/22" src="https://img.shields.io/badge/selftest-22%2F22-35c48b?style=flat-square">
+  <img alt="Self test 23/23" src="https://img.shields.io/badge/selftest-23%2F23-35c48b?style=flat-square">
 </p>
 
 <p align=center>
@@ -165,10 +165,13 @@ No FFmpeg inside. Each entry below is implemented here, from its specification.
   sequence with one `<track>` per timeline track, clip names, media URLs, in/out
   points and sequence resolution. A sequence imported replaces the timeline, so
   a round trip through another editor keeps the cut points exactly.
+- **OpenTimelineIO** (`file.exportOTIO` / `file.importOTIO`) — `Timeline.1`
+  with a `Stack` of `Track`s, gaps for the holes, `RationalTime` in frames, and
+  track names kept as written.
 - **SubRip subtitles** (`file.exportSRT` / `file.importSRT`) — the caption
   track as an `.srt` any player reads, and back again.
 
-The EDL, XML and SRT round trips are self-test checks: export, import into an
+The EDL, XML, OTIO and SRT round trips are self-test checks: export, import into an
 empty project, export again, and the two documents are compared line by line.
 
 ¹ the media bin imports still images and WAV; the AVI reader is used by the
@@ -198,7 +201,7 @@ self test (`io::avi::inspect`) and the `tools/avi_probe.py` oracle.
 
 Every user-facing action is a command with an id, typed parameters and an
 enabled state. The UI, the CLI and the control channel all dispatch the same
-table (79 commands today).
+table (81 commands today).
 
 ```console
 $ filmnoob --commands
@@ -228,7 +231,7 @@ cargo build --release
 ./target/release/filmnoob                      # native window (X11 / XWayland / XQuartz)
 ./target/release/filmnoob --serve 8080         # the same editor in a browser
 ./target/release/filmnoob --shot out.png 1600x950 export
-./target/release/filmnoob --selftest           # 22 checks, no display needed
+./target/release/filmnoob --selftest           # 23 checks, no display needed
 ```
 
 There are no build dependencies beyond a stable Rust toolchain. If no display

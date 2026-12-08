@@ -1487,6 +1487,41 @@ impl App {
         }
     }
 
+    /// Writes the timeline as an OTIO timeline next to the project file.
+    pub fn export_otio(&mut self) -> Option<String> {
+        let path = self.project_file().with_extension("otio");
+        self.export_otio_to(&path)
+    }
+
+    pub fn export_otio_to(&mut self, path: &std::path::Path) -> Option<String> {
+        match crate::io::otio::export(&self.project, path) {
+            Ok(n) => {
+                self.toast(&format!("OTIO · {} clips → {}", n, path.display()));
+                Some(path.to_string_lossy().to_string())
+            }
+            Err(e) => {
+                self.toast(&format!("OTIO export failed: {}", e));
+                None
+            }
+        }
+    }
+
+    pub fn import_otio_from(&mut self, path: &std::path::Path) -> Option<String> {
+        self.push_undo();
+        match crate::io::otio::import(path, &mut self.project) {
+            Some(imp) => {
+                self.invalidate_preview();
+                let msg = format!("OTIO · {} clips imported from {}", imp.clips, path.display());
+                self.toast(&msg);
+                Some(msg)
+            }
+            None => {
+                self.toast(&format!("No readable OTIO timeline at {}", path.display()));
+                None
+            }
+        }
+    }
+
     /// Writes the caption track as SubRip next to the project file.
     pub fn export_srt(&mut self) -> Option<String> {
         let path = self.project_file().with_extension("srt");
@@ -2761,6 +2796,13 @@ impl App {
             }
             "recover-keep" => self.recover_keep(),
             "recover-discard" => self.recover_discard(),
+            "otio-save" => {
+                self.export_otio();
+            }
+            "otio-load" => {
+                let path = self.project_file().with_extension("otio");
+                self.import_otio_from(&path);
+            }
             "srt-save" => {
                 self.export_srt();
             }

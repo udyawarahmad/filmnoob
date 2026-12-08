@@ -554,6 +554,38 @@ pub static COMMANDS: &[Command] = &[
         },
     },
     Command {
+        id: "file.exportOTIO",
+        group: "project",
+        label: "Export timeline (OTIO)",
+        summary: "Writes the timeline as OpenTimelineIO JSON next to the project file",
+        params: &[p!(opt "path", Text, "destination, default <project>.otio")],
+        enabled: None,
+        run: |app, a| {
+            let path = a
+                .opt_text("path")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| app.project_file().with_extension("otio"));
+            app.export_otio_to(&path)
+                .ok_or_else(|| format!("could not write {}", path.display()))
+        },
+    },
+    Command {
+        id: "file.importOTIO",
+        group: "project",
+        label: "Import timeline (OTIO)",
+        summary: "Replaces the timeline with an OpenTimelineIO sequence",
+        params: &[p!(opt "path", Text, "source, default <project>.otio")],
+        enabled: None,
+        run: |app, a| {
+            let path = a
+                .opt_text("path")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| app.project_file().with_extension("otio"));
+            app.import_otio_from(&path)
+                .ok_or_else(|| format!("no readable OTIO timeline at {}", path.display()))
+        },
+    },
+    Command {
         id: "file.exportSRT",
         group: "project",
         label: "Export subtitles (SRT)",

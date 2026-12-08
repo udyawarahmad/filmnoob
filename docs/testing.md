@@ -25,12 +25,12 @@ cargo build --release
   ok   timecode labels frames (00:03:06 · 01:00;02 · Some(5.5))
   ok   EDL round-trips (19 events)
   ok   K-weighted loudness (-20.7 LUFS for a −20 dBFS sine)
-  ok   command registry runs and rejects (79 commands)
+  ok   command registry runs and rejects (81 commands)
   ok   JPEG encoder writes SOI/SOF0/DHT/EOI
   .. avi 64x48 @30 fps, 8 frames, audio true, 16 chunks
   ok   AVI muxer writes a well-formed file (61342 bytes)
 
-22 passed, 0 failed
+23 passed, 0 failed
 ```
 
 What each one is actually guarding:
@@ -51,6 +51,7 @@ What each one is actually guarding:
 | JPEG decode | an image encoded at quality 92 decodes back to the source colours (±6/255) |
 | AVI decode | the eight MJPEG frames the muxer just wrote read back through the JPEG decoder |
 | video render | a clip pointed at an AVI renders different pixels at two times |
+| OTIO | the timeline exports, imports and re-exports to the same JSON |
 | SRT subtitles | the caption track exports, imports and re-exports to the same document |
 | autosave | the autosave slot round-trips the document (clip count and name survive) |
 | command registry | a good command runs, an unknown one and a disabled one are refused |

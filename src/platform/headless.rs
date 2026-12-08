@@ -381,6 +381,23 @@ pub fn selftest() -> bool {
     let _ = std::fs::remove_file(&xml_a);
     let _ = std::fs::remove_file(&xml_b);
 
+    // ---- OTIO round trip
+    let ot_a = std::env::temp_dir().join("filmnoob-selftest-a.otio");
+    let ot_b = std::env::temp_dir().join("filmnoob-selftest-b.otio");
+    let ot_clips = crate::io::otio::export(&app.project, &ot_a).unwrap_or(0);
+    let mut seq2 = crate::model::Project::new_empty();
+    seq2.fps = app.project.fps;
+    let ot_imported = crate::io::otio::import(&ot_a, &mut seq2).map(|i| i.clips).unwrap_or(0);
+    let _ = crate::io::otio::export(&seq2, &ot_b);
+    let oa = std::fs::read_to_string(&ot_a).unwrap_or_default();
+    let ob = std::fs::read_to_string(&ot_b).unwrap_or_default();
+    check(
+        &format!("OTIO round-trips ({} clips)", ot_clips),
+        ot_clips > 0 && ot_imported == ot_clips && oa == ob && oa.contains("Timeline.1"),
+    );
+    let _ = std::fs::remove_file(&ot_a);
+    let _ = std::fs::remove_file(&ot_b);
+
     // ---- SRT round trip
     let srt_a = std::env::temp_dir().join("filmnoob-selftest-a.srt");
     let srt_b = std::env::temp_dir().join("filmnoob-selftest-b.srt");
